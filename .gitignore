@@ -1,0 +1,8 @@
+/docs
+/presentations/*.pptx
+/reports/*.aux
+/reports/*.fls
+/reports/*.fdb_latexmk
+/reports/*.log
+/reports/*.out
+/reports/*.synctex.gz
