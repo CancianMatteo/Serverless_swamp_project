@@ -1,0 +1,168 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[a4paper,left=1.65cm,right=1.65cm,top=1.45cm,bottom=1.35cm,headheight=20pt,headsep=5mm,footskip=7mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[english]{babel}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,array}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{hyperref}
+
+\definecolor{brandblue}{HTML}{0F172A}
+\definecolor{accentteal}{HTML}{0D9488}
+\definecolor{primaryblue}{HTML}{2563EB}
+\definecolor{darkgray}{HTML}{334155}
+\definecolor{lightbg}{HTML}{F8FAFC}
+\definecolor{rulecolor}{HTML}{CBD5E1}
+\hypersetup{colorlinks=true,linkcolor=primaryblue,urlcolor=primaryblue,
+  pdfauthor={Cancian Matteo, Del Pio Luogo Marco},
+  pdftitle={Serverless Swamp Technical Architecture and KPI Report}}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt plus 1pt minus 1pt}
+\linespread{1.02}
+\color{darkgray}
+\setlist[itemize]{leftmargin=1.2em,itemsep=1pt,parsep=0pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=1.35em,itemsep=1pt,parsep=0pt,topsep=2pt}
+\setlist[description]{leftmargin=0pt,labelindent=0pt,itemsep=2pt,parsep=0pt,topsep=2pt,style=nextline}
+\renewcommand{\arraystretch}{1.08}
+\setlength{\tabcolsep}{3.5pt}
+\setlength{\emergencystretch}{2em}
+
+\titleformat{\section}{\large\bfseries\color{brandblue}}{}{0pt}{}
+\titleformat{\subsection}{\normalsize\bfseries\color{accentteal}}{}{0pt}{}
+\titlespacing*{\section}{0pt}{6pt plus 1pt minus 1pt}{2pt}
+\titlespacing*{\subsection}{0pt}{4pt plus 1pt minus 1pt}{1pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{darkgray}Serverless Swamp \textbar{} Technical Architecture \& KPI Report}
+\fancyhead[R]{\small\color{darkgray}v2.3 \textbar{} November 2026}
+\fancyfoot[C]{\small\color{darkgray}\thepage\,/\,3}
+\renewcommand{\headrulewidth}{0.35pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{rulecolor}\leaders\hrule height \headrulewidth\hfill}}
+
+\newcommand{\term}[1]{\textbf{\color{brandblue}#1}}
+
+\begin{document}
+\flushbottom
+
+\begin{center}
+  {\LARGE\bfseries\color{brandblue}Serverless Swamp Technical Architecture \& KPI Report}\par
+  \vspace{2pt}
+  {\large\color{accentteal}Production-Grade Deception Engineering \& Distributed Honeypot Infrastructure}\par
+  \vspace{4pt}
+  {\color{rulecolor}\rule{\textwidth}{1pt}}\par
+  \vspace{3pt}
+  {\small\term{Authors:} Cancian Matteo, Del Pio Luogo Marco\quad
+  \textbar\quad\term{System Version:} v2.3\quad\textbar\quad\term{Date:} November 2026}
+\end{center}
+
+\section*{1. Executive Summary \& System Overview}
+The 2023 HoneyKube paper demonstrated a scalable microservices-based web honeypot deployed on Kubernetes. Serverless Swamp builds on that direction while changing the primary design objective: instead of treating Kubernetes mainly as a platform for continuously managed microservices, it explores an event-driven serverless operating model in which suspicious activity activates short-lived decoys and KEDA can scale auxiliary capacity to zero when no relevant events are present. This is an architectural evolution rather than a claim that the prior system could not scale. Kubernetes elasticity and serverless execution are related but distinct: autoscaling may change replica counts, whereas a serverless model also emphasizes event-triggered provisioning, scale-to-zero, and releasing resources when work is absent.
+
+Serverless Swamp is a serverless micro-honeypot framework for cloud-native Kubernetes environments. It addresses the operational cost and fingerprinting risks of static honeypots through short-lived, stateful decoy pods orchestrated by custom Kubernetes controllers and monitored with low-overhead eBPF probes. The objective is to raise the cost of reconnaissance while collecting actionable threat intelligence. Lightweight traps are deployed across production and staging nodes to attract lateral movement and unauthorized API interactions; suspicious execution paths are isolated before core services are exposed.
+
+\section*{2. Technical Architecture \& System Topography}
+The architecture follows an \term{Edge--Cloud continuum}. Decoys run at the Edge, close to nodes and interfaces where reconnaissance first appears. The Cloud side hosts the centralized security data lake and heavier analysis over vector stores. An event-driven control plane connects both layers through the Kubernetes API server and \texttt{HoneyTrap} Custom Resource Definitions (CRDs), keeping detection and containment close to workloads while centralizing storage and analysis.
+
+\subsection*{2.1 Control Plane \& Decoy Orchestration}
+\begin{itemize}
+  \item \term{Honey-Controller:} monitors ingress and node telemetry and provisions an ephemeral decoy near a suspected intrusion after synthetic probes or unauthorized port sweeps.
+  \item \term{Decoy Lifecycle Manager:} runs high- and low-interaction traps and handles rotation, sanitization, and teardown.
+  \item \term{Synthetic Canary Router:} diverts suspicious intra-cluster traffic from production workloads into isolated sandbox traps.
+\end{itemize}
+
+\subsection*{2.2 Ephemeral Sandboxing \& Security Boundaries}
+\begin{enumerate}
+  \item \term{Runtime isolation:} gVisor or Kata Containers reduce exposure to host-kernel exploits and container breakouts.
+  \item \term{Network containment:} Kubernetes NetworkPolicies deny outbound Internet access, allowing only canary sinks and logging collectors.
+  \item \term{Kernel visibility:} eBPF probes trace file access, socket creation, and process execution alongside container logs.
+\end{enumerate}
+
+\subsection*{2.3 Telemetry Ingestion Pipeline}
+Fluent Bit sidecars forward lifecycle, network, process, file, and socket events to high-throughput Kafka queues. Payloads, memory dumps, and PCAP traces are indexed in vector stores for threat classification and indicator-of-compromise (IOC) generation. The pipeline attaches a decoy identifier, timestamp, source, and interaction context, allowing one analysis path to correlate application activity with low-level execution evidence.
+
+\newpage
+\section*{3. Key Performance Indicators \& Quantitative Analysis}
+Operational effectiveness will be evaluated across detection, resource footprint, engagement, telemetry, and containment.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabularx}{\textwidth}{>{\bfseries\color{brandblue}}p{2.35cm} X c}
+\toprule
+\color{brandblue}Category & \color{brandblue}KPI indicator & \color{brandblue}Target\\
+\midrule
+Detection & Mean time to detect (MTTD) & $<150$ ms\\
+Orchestration & Ephemeral pod spin-up latency & $<1.2$ s\\
+Resource & CPU utilization per node & $<3.5\%$\\
+Resource & Memory per decoy & $<64$ MB\\
+Containment & Container breakout prevention & 100\%\\
+Engagement & Attacker dwell-time capture & $>120$ s\\
+Telemetry & Event ingestion latency & $<500$ ms\\
+Sanitization & Automated decoy recleaning & $<2.0$ s\\
+\bottomrule
+\end{tabularx}
+\caption{System indicators against target baselines.}
+\end{table}
+
+\subsection*{3.1 Metric Interpretation}
+MTTD is the interval from the first unauthorized TCP SYN at a decoy port to a high-priority SIEM alert. Pod provisioning measures the trigger-to-readiness interval, while recleaning measures teardown and fresh redeployment after compromise. These targets define the planned evaluation; measured values must be collected from a controlled deployment rather than assumed. Throughput must be reported separately as events/s from ingestion counters over a defined observation window.
+
+\subsection*{3.2 Course Metrics}
+\term{Latency} is the time for one decoy operation to become ready. \term{Makespan} is the duration of one interactive attacker session. \term{Throughput} is the number of events processed per second by Fluent Bit and Kafka. \term{Scalability} is verified by increasing probe workload and observing whether KEDA adds capacity while latency and throughput stay within their limits. This distinguishes a measurable scaling result from a latency measurement.
+
+\section*{4. Mathematical Framework \& Attractor Scoring}
+For each decoy, the \term{Attractor Potency Index} is a practical score that combines three factors: how long an attacker remains engaged, how valuable or severe the intercepted activity is, and how many CPU and memory resources the decoy consumes. Longer and more informative interactions increase the score, while excessive resource use lowers it. The score helps compare decoys and guide lifecycle decisions; it is decision support, not a predictive model or a replacement for containment.
+
+\subsection*{4.1 Telemetry-Based Containment}
+Containment confidence increases as eBPF continuously observes the decoy and the control plane can enforce isolation. Frequent security telemetry gives the system more opportunities to detect suspicious behavior, apply NetworkPolicies, and terminate or redeploy a compromised decoy. This monitoring model prioritizes useful observations, but it does not replace runtime isolation or other mandatory security controls.
+
+\newpage
+\section*{5. Scalability, Resilience \& Fault Tolerance}
+\subsection*{5.1 Autoscaling and Energy Efficiency}
+Kubernetes HPA and KEDA provision auxiliary traps across idle node capacity during port scans or distributed denial-of-deception activity. KEDA can scale decoy capacity from zero when the event source is inactive and add capacity as probe density increases, without changing production resource requests. This scale-to-zero behavior releases resources after engagement and sanitization, making the serverless design more energy-efficient than continuously active honeypots.
+
+\subsection*{5.2 Anti-Fingerprinting Protocols}
+\begin{itemize}
+  \item \term{Dynamic banner mutation:} SSH, HTTP, Redis, and PostgreSQL banners vary according to real-world version distributions.
+  \item \term{Synthetic process-tree injection:} background workers imitate cron jobs, logging daemons, metrics exporters, and other enterprise services.
+  \item \term{Ephemerality:} decoys are recycled every six hours, limiting the accumulation of a static footprint.
+\end{itemize}
+
+\subsection*{5.3 Operational Lifecycle}
+The defensive cycle is:
+\begin{enumerate}
+  \item \term{detect} suspicious ingress, node telemetry, synthetic probes, or port sweeps;
+  \item \term{divert} traffic into an ephemeral sandbox;
+  \item \term{observe and constrain} it with runtime isolation, NetworkPolicies, and eBPF traces;
+  \item \term{reset} by forwarding evidence, tearing down compromised instances, and redeploying them. Scheduled recycling occurs every six hours.
+\end{enumerate}
+
+\section*{6. Strategic Roadmap \& Future Enhancements}
+\begin{description}[font=\bfseries\color{accentteal},leftmargin=0pt,labelwidth=0pt]
+  \item[Phase 1: ML-driven adaptive personalization] Add localized LLM-assisted shell sessions with context-aware synthetic output to increase interaction time.
+  \item[Phase 2: eBPF-native deception hooks] Move interception to eBPF socket filters (\texttt{BPF\_PROG\_TYPE\_SK\_SKB}), targeting latency below 10 ms.
+  \item[Phase 3: Automated forensic extraction] Produce STIX/TAXII feeds, memory-dump forensics, and PCAP replay packages after termination.
+\end{description}
+
+\section*{References}
+\begin{enumerate}[label=\arabic*.,leftmargin=1.4em,itemsep=1pt]
+\item C. Gupta, T. van Ede, and A. Continella, ``HoneyKube: Designing and Deploying a Microservices-based Web Honeypot,'' IEEE SPW, 2023, doi: 10.1109/SPW59333.2023.00005.
+\item Q. Chen et al., ``ShadowKube: Enhancing Kubernetes Security with Behavioral Monitoring and Honeypot Integration,'' \textit{Cybersecurity}, vol. 8, art. 63, 2025, doi: 10.1186/s42400-025-00372-7.
+\item S. Kounev et al., ``Serverless Computing: What It Is, and What It Is Not?,'' \textit{Communications of the ACM}, vol. 66, no. 9, 2023, doi: 10.1145/3587249.
+\item E. Jonas et al., ``Cloud Programming Simplified: A Berkeley View on Serverless Computing,'' UC Berkeley, 2019.
+\item S. Gwak, T. Doan, and S. Jung, ``Container Instrumentation and Enforcement System for Runtime Security of Kubernetes Platform with eBPF,'' \textit{Intelligent Automation \& Soft Computing}, vol. 37, no. 2, 2023, doi: 10.32604/iasc.2023.039565.
+\end{enumerate}
+
+\subsection*{AI Disclosure}
+Generative AI was utilized during the preliminary phases of this project as a brainstorming partner for architectural design choices and to assist in formatting the LaTeX report structure. 
+All final engineering decisions, system logic, and code implementations are the original work of the authors.
+
+\end{document}
