@@ -1,0 +1,352 @@
+\documentclass[11pt, a4paper]{article}
+
+\usepackage[a4paper, margin=2.0cm, top=2.2cm, bottom=2.2cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[english]{babel}
+
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage[table]{xcolor}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+% Color Palette
+\definecolor{brandnavy}{HTML}{0F172A}
+\definecolor{accentteal}{HTML}{0D9488}
+\definecolor{primaryblue}{HTML}{2563EB}
+\definecolor{darkgray}{HTML}{334155}
+\definecolor{lightbg}{HTML}{F8FAFC}
+\definecolor{rulecolor}{HTML}{CBD5E1}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=primaryblue,
+    urlcolor=primaryblue,
+    citecolor=accentteal,
+    pdfauthor={Matteo Cancian, Marco Del Pio Luogo},
+    pdftitle={Serverless Swamp Project Plan Report}
+}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlist[itemize]{leftmargin=1.4em, itemsep=2pt, topsep=3pt, parsep=0pt}
+\setlist[enumerate]{leftmargin=1.5em, itemsep=2pt, topsep=3pt, parsep=0pt}
+\renewcommand{\arraystretch}{1.25}
+
+\begin{document}
+
+% Title Block
+\begin{center}
+    {\LARGE \bfseries \color{brandnavy} Serverless Swamp: Project Plan Report} \\[6pt]
+    {\large \color{accentteal} Event-Driven Scale-to-Zero Deception \& Auto-Mitigation on Kubernetes} \\[8pt]
+    {\color{rulecolor} \rule{\textwidth}{1.2pt}} \\[5pt]
+    {\small \color{darkgray} \textbf{Authors:} Matteo Cancian, Marco Del Pio Luogo \quad|\quad \textbf{Course:} Serverless Distributed Systems \quad|\quad \textbf{Version:} v2.3 \quad|\quad \textbf{Date:} December 2026}
+\end{center}
+
+\vspace{6pt}
+
+% ------------------------------------------------------------------
+% SECTION 1
+% ------------------------------------------------------------------
+\section*{\color{brandnavy} 1. Executive Summary \& Project Scope}
+\color{darkgray}
+\textbf{Serverless Swamp} is a cloud-native, event-driven cyber deception framework deployed on Kubernetes. Building on the preliminary scenario established in Assignment 1—and evolving past always-on microservice honeypots such as the 2023 \textit{HoneyKube} architecture—this project plan details the implementation of a production-grade deception platform. It addresses the operational cost, idle energy waste, and fingerprinting risks of static honeypots through ephemeral, scale-to-zero decoy pods orchestrated by custom Kubernetes controllers and monitored with low-overhead eBPF probes.
+
+\textbf{Project Objective:} Deploy a scalable, event-driven deception infrastructure that raises the cost of adversary reconnaissance while collecting actionable threat intelligence. The system provisions ephemeral decoys strictly in response to suspicious activity (unauthorized port sweeps, synthetic probes, anomalous API interactions), observes attacker behavior within isolated sandboxes, and automatically quarantines or terminates compromised instances.
+
+\textbf{Scope:} This plan covers the full lifecycle from infrastructure provisioning through implementation and experimental validation:
+\begin{itemize}
+    \item \textbf{In Scope:} (1) Custom Kubernetes operators for decoy lifecycle management; (2) CO-RE eBPF-based telemetry agents; (3) event-driven scale-to-zero autoscaling via KEDA; (4) a telemetry ingestion pipeline (Fluent Bit $\to$ Kafka $\to$ OpenSearch/Vector DB); (5) anti-fingerprinting mechanisms (dynamic banner mutation, synthetic process trees, scheduled recycling); and (6) a controlled experimental framework for KPI measurement.
+    \item \textbf{Out of Scope (Future Roadmap):} ML-driven adaptive shell personalization (LLM-assisted decoys), eBPF-native socket filter interception, and automated forensic feed export.
+\end{itemize}
+
+\textbf{Success Criteria:} Achieve all target technical, energy, and business KPIs defined in Section~5 within a 12-week implementation window, validated through two controlled experiments (Section~6) against a baseline of continuously running static honeypots.
+
+\vspace{6pt}
+
+% ------------------------------------------------------------------
+% SECTION 2
+% ------------------------------------------------------------------
+\section*{\color{brandnavy} 2. Technical Architecture \& System Topography}
+
+\subsection*{\color{accentteal} 2.1 Edge--Cloud Continuum Architecture}
+The architecture follows an \textbf{Edge--Cloud Continuum} model. Lightweight decoy pods execute at the \textbf{Edge} (co-located with workloads on Kubernetes worker nodes where reconnaissance first appears), keeping detection and containment close to potential intrusion points. The \textbf{Cloud Layer} hosts the centralized security data lake, vector stores for threat similarity classification, and offline correlation. An event-driven \textbf{Control Plane} bridges both layers through the Kubernetes API server and custom \texttt{HoneyTrap} Custom Resource Definitions (CRDs).
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\textwidth}{>{\bfseries\color{brandnavy}}p{3.0cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\toprule
+\rowcolor{lightbg}
+\textbf{Architectural Layer} & \textbf{Key Components} & \textbf{Primary Responsibilities} \\
+\midrule
+Edge Layer\newline (Worker Nodes) &
+Ephemeral Decoy Pods (gVisor / Kata), eBPF Agent (CO-RE), Fluent Bit Sidecar &
+Host on-demand traps near workloads; capture file, socket, and process syscalls; forward structured JSON logs. \\
+\midrule
+Control Plane\newline (Kubernetes API) &
+\texttt{HoneyTrap} CRDs, Honey-Controller, Decoy Lifecycle Manager, Canary Router, KEDA Scaler &
+Watch ingress/telemetry events; scale decoys from zero; divert suspicious east-west traffic; enforce lifecycle teardown. \\
+\midrule
+Cloud Layer\newline (Central Analysis) &
+Apache Kafka (Strimzi), Stream Processor (Kafka Streams / Flink), OpenSearch, Vector DB (Qdrant/Weaviate), MinIO &
+Ingest high-throughput telemetry; enrich events with MITRE ATT\&CK tags; index IOCs; trigger SIEM alerts; retain cold forensics. \\
+\bottomrule
+\end{tabularx}
+\caption{Three-layer Edge--Cloud Continuum topology of Serverless Swamp.}
+\end{table}
+
+\textbf{Architecture Flow Description:} When an unauthorized probe reaches a worker node at the Edge, the \textbf{Honey-Controller} observes the event via the Kubernetes API and creates a \texttt{HoneyTrap} CR. Simultaneously, \textbf{KEDA} consumes Kafka lag and Prometheus trigger metrics to scale the corresponding decoy deployment from 0 to $N$ replicas. Each decoy executes inside a hardened sandbox (gVisor or Kata Containers) and is instrumented by a kernel-level eBPF agent plus a Fluent Bit sidecar. Telemetry streams asynchronously to \textbf{Kafka} in the Cloud Layer, which feeds \textbf{OpenSearch} for hot-path alerting, a \textbf{Vector Store} for threat similarity search, and \textbf{MinIO/S3} for forensic retention. A dashed feedback loop sends Kafka queue-depth metrics back to KEDA to drive elastic scaling.
+
+\subsection*{\color{accentteal} 2.2 Control Plane \& Decoy Orchestration}
+\begin{itemize}
+    \item \textbf{Honey-Controller:} A Kubernetes operator (Go, \texttt{controller-runtime}) watching NetworkPolicy events, node-level eBPF alerts, and synthetic probe triggers. On suspicious ingress (e.g., TCP SYN sweeps to unused ports, anomalous API verb patterns), it creates a \texttt{HoneyTrap} CR specifying decoy type, target node, interaction profile, and TTL, enforcing co-location via node affinity and tolerations.
+    \item \textbf{Decoy Lifecycle Manager:} Orchestrates five stages: (i) image pull and sandbox initialization (gVisor/Kata); (ii) runtime configuration (banner mutation, synthetic process-tree injection); (iii) heartbeat monitoring; (iv) graceful teardown with evidence preservation (PCAP, memory dump); and (v) sanitization (namespace cleanup, volume wipe, image layer pruning).
+    \item \textbf{Synthetic Canary Router:} Intercepts east-west traffic via a mutating admission webhook and Cilium/Envoy sidecar integration. Suspicious intra-cluster flows (e.g., unusual service-account token access) are redirected transparently to a decoy endpoint instead of production services, isolating blast radius.
+\end{itemize}
+
+\subsection*{\color{accentteal} 2.3 Ephemeral Sandboxing \& Security Boundaries}
+\begin{enumerate}
+    \item \textbf{Runtime Isolation:} Low-interaction decoys run under \textbf{gVisor} (\texttt{runsc}) for low-overhead syscall interception; high-interaction traps run under \textbf{Kata Containers} (lightweight micro-VMs) for hardware-enforced isolation.
+    \item \textbf{Network Containment:} Default-deny Kubernetes \texttt{NetworkPolicies} restrict every decoy to: (a) ingress from the Canary Router only, (b) egress solely to the Fluent Bit collector and Kafka, (c) zero outbound internet access, and (d) zero access to internal production services.
+    \item \textbf{Kernel Visibility:} CO-RE, BTF-enabled eBPF programs attach to kernel tracepoints (\texttt{sched\_process\_exec}, socket creation, file open) to capture execution traces even if application logs are tampered with.
+    \item \textbf{Secrets \& Supply Chain:} Decoy images are built reproducibly with CNCF Buildpacks, signed with \texttt{cosign}, accompanied by Syft SBOMs, and verified at admission time by \textbf{Kyverno}. Pods hold no long-lived credentials; telemetry uses short-lived JWTs from the Kubernetes \texttt{TokenRequest} API.
+\end{enumerate}
+
+\subsection*{\color{accentteal} 2.4 Telemetry Ingestion Pipeline}
+Fluent Bit sidecars tail container stdout/stderr, eBPF ring buffers, and PCAP writers, forwarding structured JSON events to a 3-broker \textbf{Apache Kafka} cluster managed by Strimzi (KRaft mode). Topics are partitioned by decoy type and worker node for parallel consumption. A lightweight \textbf{Kafka Streams / Flink} job enriches records with MITRE ATT\&CK tags and sinks them into: (1) OpenSearch for hot-path querying and SIEM alerting, (2) Weaviate/Qdrant for embedding-based threat similarity search, and (3) MinIO (S3-compatible) cold storage. Target end-to-end ingestion latency is $< 500\text{ ms}$.
+
+\vspace{6pt}
+
+% ------------------------------------------------------------------
+% SECTION 3
+% ------------------------------------------------------------------
+\section*{\color{brandnavy} 3. Software Stack \& Serverless Platform Justification}
+
+\textbf{Why KEDA on Kubernetes instead of Proprietary FaaS (e.g., AWS Lambda, Cloud Run)?}
+\begin{enumerate}
+    \item \textbf{Kernel-Level Access:} Decoy telemetry requires privileged host/eBPF instrumentation and CNI-level network enforcement unavailable in black-box proprietary FaaS runtimes.
+    \item \textbf{Custom Event-Driven Scale-to-Zero:} KEDA natively supports non-HTTP triggers (Kafka lag, Prometheus metrics, Cron) to scale arbitrary containerized workloads from zero replicas.
+    \item \textbf{Control-Plane Alignment:} Both deception policies (\texttt{NetworkPolicies}, Cilium rules) and autoscaling share the Kubernetes API, eliminating impedance mismatch.
+    \item \textbf{Portability \& Zero Vendor Lock-In:} The stack runs identically on local dev clusters (\texttt{kind}/K3s), on-premises servers, edge nodes, and public clouds (EKS/GKE/AKS).
+\end{enumerate}
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\textwidth}{>{\bfseries\color{brandnavy}}p{3.0cm} >{\raggedright\arraybackslash}p{4.6cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}X}
+\toprule
+\rowcolor{lightbg}
+\textbf{Layer} & \textbf{Technology / Framework} & \textbf{Version} & \textbf{Role \& Notes} \\
+\midrule
+Orchestration & Kubernetes (\texttt{kind} / K3s / EKS) & 1.29+ & Base cluster control plane \\
+Serverless Scaler & KEDA (Kafka, Prometheus, Cron) & 2.14+ & Scale-to-zero event triggers \\
+Controllers & Go, \texttt{controller-runtime}, Kubebuilder & Go 1.23, CRD v1 & Custom operator framework \\
+Sandbox Runtime & gVisor (\texttt{runsc}), Kata Containers & 2024.07+ / 3.0+ & Syscall \& VM-level isolation \\
+eBPF Agent & \texttt{cilium/ebpf-go}, \texttt{libbpf-rs} & Kernel 5.15+ & CO-RE, BTF kernel probes \\
+Log Forwarder & Fluent Bit (Lua filters) & 3.0+ & Sidecar telemetry shipping \\
+Message Bus & Apache Kafka (Strimzi, KRaft) & 3.7+ & Partitioned event backbone \\
+Stream Processing & Kafka Streams / Apache Flink & Latest stable & MITRE ATT\&CK enrichment \\
+Hot/Vector/Cold & OpenSearch, Qdrant/Weaviate, MinIO & 2.14+ / 1.10+ & Search, embeddings, S3 forensics \\
+CNI \& Routing & Cilium CNI, Envoy Proxy & 1.15+ / 1.29+ & NetworkPolicy \& Canary Router \\
+Policy \& Supply & Kyverno, Buildpacks, \texttt{cosign}, Syft & 1.12+ / v3 & Image signing \& admission checks \\
+Observability & Prometheus, Grafana, Tempo & LGTM Stack & Metrics, dashboards, tracing \\
+\bottomrule
+\end{tabularx}
+\caption{Serverless Swamp software stack and target versions.}
+\end{table}
+
+\newpage
+
+% ------------------------------------------------------------------
+% SECTION 4
+% ------------------------------------------------------------------
+\section*{\color{brandnavy} 4. Implementation Plan \& 12-Week Roadmap}
+
+Implementation is organized into six two-week sprints (12 weeks total). Each phase concludes with a measurable \textbf{Milestone Gate} before proceeding:
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\textwidth}{>{\bfseries\color{brandnavy}}c >{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{4.1cm}}
+\toprule
+\rowcolor{lightbg}
+\textbf{Weeks} & \textbf{Phase} & \textbf{Core Deliverables} & \textbf{Milestone Gate Criteria} \\
+\midrule
+1--2 & Foundation &
+Bootstrap cluster (\texttt{kind}/K3s), register \texttt{HoneyTrap} \& \texttt{DecoyProfile} CRDs, deploy KEDA, Strimzi, Cilium, Kyverno, CI/CD. &
+All operators healthy; CRDs registered; CI pipeline green. \\
+\midrule
+3--4 & Control Plane &
+Implement Honey-Controller (watch/reconcile), Decoy Lifecycle Manager, Canary Router (webhook + Envoy), unit/integration tests. &
+Reconcile latency $<200\text{ ms}$; webhook latency $<50\text{ ms}$. \\
+\midrule
+5--6 & Edge Runtime &
+Configure gVisor/Kata runtime classes, CO-RE eBPF agent, Fluent Bit sidecar, default-deny NetworkPolicies, decoy images (SSH, HTTP, Redis, Postgres). &
+Decoy spin-up $<1.2\text{ s}$; eBPF event drop rate $<0.1\%$. \\
+\midrule
+7--8 & Telemetry Pipeline &
+Kafka topics/partitions, Kafka Streams/Flink enrichment, OpenSearch \& Vector DB indexes, SIEM alerting, trace ID propagation. &
+Ingestion latency $<500\text{ ms}$; zero loss at $10\text{k}$ events/s. \\
+\midrule
+9--10 & Anti-Fingerprinting &
+Dynamic banner mutation engine, synthetic process-tree injector, scheduled recycler (CronJob + KEDA), fingerprint test suite. &
+Nmap/\texttt{ssh-audit} banner variance $>80\%$ across recycles. \\
+\midrule
+11--12 & Validation &
+Execute Experiments 1 \& 2 (Section~6), statistical KPI analysis, runbooks, disaster-recovery drills, final documentation. &
+All KPIs within target; full experiment reproducibility verified. \\
+\bottomrule
+\end{tabularx}
+\caption{12-week agile implementation schedule and milestone gates.}
+\end{table}
+
+\vspace{6pt}
+
+% ------------------------------------------------------------------
+% SECTION 5
+% ------------------------------------------------------------------
+\section*{\color{brandnavy} 5. Application KPIs \& Measurement Methodology}
+
+To align with both cybersecurity operations and the core evaluation pillars of the \textit{Serverless Distributed Systems} course (Latency, Makespan, Throughput, Scalability, Energy Efficiency, and Cost), Table~4 defines the quantitative KPIs for Serverless Swamp:
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\textwidth}{>{\bfseries\color{brandnavy}}p{2.6cm} >{\raggedright\arraybackslash}p{3.4cm} >{\centering\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}X}
+\toprule
+\rowcolor{lightbg}
+\textbf{KPI Category} & \textbf{Metric Name} & \textbf{Target} & \textbf{Definition \& Measurement Method} \\
+\midrule
+Latency & Pod Spin-up Latency ($p_{95}$) & $< 1.2\text{ s}$ & CR creation to pod \texttt{Ready} state (Kube-State-Metrics). \\
+Latency & Mean Time to Detect (MTTD) & $< 150\text{ ms}$ & First malicious TCP SYN to SIEM alert (correlated trace ID). \\
+Latency & Telemetry Ingestion ($p_{99}$) & $< 500\text{ ms}$ & eBPF event generation to OpenSearch indexed availability. \\
+\midrule
+Makespan & Session Dwell-Time Capture & $> 120\text{ s}$ & Total interactive session duration (start to disconnect/teardown). \\
+Makespan & Automated Recleaning Time & $< 2.0\text{ s}$ & Teardown of compromised pod to clean redeployment. \\
+\midrule
+Throughput & Event Ingestion Rate & $\ge 10\text{k eps}$ & Kafka/Fluent Bit sustained events/sec without data loss. \\
+Scalability & Scale-to-Zero Time & $< 300\text{ s}$ & Last processed event to decoy replica count $= 0$ (KEDA). \\
+\midrule
+Containment & Breakout Prevention Rate & $100\%$ & Zero host escapes or unauthorized egress (Cilium/NetworkPolicy). \\
+Anti-Fingerprint & Banner Entropy ($H$) & $> 3.5\text{ bits}$ & Shannon entropy of banner/version hashes across 10 recycles. \\
+\midrule
+Energy / Cost & Idle CPU / Memory Overhead & $< 3.5\%$ CPU\newline $< 64\text{ MB}$/pod & 10~s Prometheus scrape averaged across idle vs.\ active states. \\
+Business Cost & Cost per Decoy-Hour & $< \$0.02\text{/h}$ & Node-hour billing divided by active decoy hours ($>70\%$ savings vs.\ static). \\
+\bottomrule
+\end{tabularx}
+\caption{Technical, energy, and business KPIs with target thresholds and measurement methods.}
+\end{table}
+
+\vspace{6pt}
+
+% ------------------------------------------------------------------
+% SECTION 6
+% ------------------------------------------------------------------
+\section*{\color{brandnavy} 6. Experimental Validation Plan}
+
+Two controlled experiments validate all KPIs against a \textbf{static honeypot baseline} (five continuously running containers: Cowrie SSH, Dionaea, Heralding, Elasticpot, and Redis-honeypot deployed on an identical cluster).
+
+\subsection*{\color{accentteal} 6.1 Experiment 1: Spin-up Latency, Resource Footprint \& Scale-to-Zero}
+\begin{itemize}
+    \item \textbf{Objective:} Quantify the serverless advantage—rapid provisioning, low idle resource/energy cost, and elastic scaling under variable reconnaissance loads.
+    \item \textbf{Testbed:} Two matching 3-node Kubernetes clusters (4 vCPU, 16 GB RAM per node): Cluster~A running Serverless Swamp; Cluster~B running the 5 static baseline honeypots.
+    \item \textbf{Workload (Custom Go Load Generator):} (a) \textit{Port sweep}: 1,000 SYN/s across 1,000 ports from 50 source IPs; (b) \textit{Burst probe}: 5,000 HTTP/SSH attempts in 10~s; (c) \textit{Low-and-slow}: 1 connection per 10~s per port for 1~hour. KEDA is configured with a Kafka lag threshold of 100 messages.
+    \item \textbf{Measurements:} Spin-up latency (500 samples per pattern), 10~s Prometheus CPU/memory scrapes (idle vs.\ active power estimation), scale-to-zero cooldown duration, and equivalent node-hour cost.
+    \item \textbf{Success Criteria:} Median spin-up $< 1.2\text{ s}$, idle CPU overhead $< 3.5\%$, and $> 70\%$ cost reduction during low-and-slow periods relative to Cluster~B.
+\end{itemize}
+
+\subsection*{\color{accentteal} 6.2 Experiment 2: Detection Efficacy, Containment \& Anti-Fingerprinting}
+\begin{itemize}
+    \item \textbf{Objective:} Verify that ephemeral decoys detect, engage, and contain adversaries at least as effectively as static honeypots while offering superior resistance to fingerprinting.
+    \item \textbf{Workload (MITRE CALDERA):} Automated adversary emulation executing: (1) service scanning (\texttt{nmap}, \texttt{masscan}), (2) credential brute-force (\texttt{hydra}), (3) lateral movement (SMB, SSH, Kubernetes API), and (4) post-exploitation enumeration. Attacks run in randomized order with 30-minute cooldowns.
+    \item \textbf{Anti-Fingerprinting Sub-Experiment:} Execute \texttt{nmap -sV --version-intensity 9} and \texttt{ssh-audit} before and after 10 scheduled 6-hour recycles; compute Shannon entropy across captured banner hashes.
+    \item \textbf{Success Criteria:} MTTD $< 150\text{ ms}$, median dwell time $> 120\text{ s}$, zero containment failures/escapes, $p_{99}$ ingestion latency $< 500\text{ ms}$, and banner entropy $> 3.5\text{ bits}$.
+\end{itemize}
+
+\subsection*{\color{accentteal} 6.3 Statistical Rigor}
+Each experiment executes \textbf{30 independent trials} using different random seeds and rotated node assignments. Results will be reported as median values with interquartile ranges (IQR) and 95\% confidence intervals.
+
+\newpage
+
+% ------------------------------------------------------------------
+% SECTION 7
+% ------------------------------------------------------------------
+\section*{\color{brandnavy} 7. Intended Usage, Stakeholders \& Risk Assessment}
+
+\subsection*{\color{accentteal} 7.1 Primary Use Cases}
+\begin{itemize}
+    \item \textbf{Perimeter Reconnaissance Absorption:} Deployed at cluster ingress (\texttt{LoadBalancer}/\texttt{NodePort}) to divert automated scanning and credential stuffing away from production services.
+    \item \textbf{East-West Lateral-Movement Detection:} The Canary Router steers suspicious intra-cluster traffic into isolated decoys, exposing breach progression early.
+    \item \textbf{Threat Intelligence \& Red-Team Exercises:} Continuously feeds validated IOCs (IPs, payloads, TTPs) to SOC workflows and provides safe, instrumented targets for adversary emulation.
+    \item \textbf{Compliance \& Audit Evidence:} Produces immutable forensic packages (PCAPs, memory dumps, structured event traces) to satisfy intrusion-detection audit requirements.
+\end{itemize}
+
+\subsection*{\color{accentteal} 7.2 Stakeholder Analysis}
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\textwidth}{>{\bfseries\color{brandnavy}}p{3.4cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{4.8cm}}
+\toprule
+\rowcolor{lightbg}
+\textbf{Stakeholder Group} & \textbf{Role / Interest} & \textbf{Primary Success Metric} \\
+\midrule
+Security Operations (SOC) & Consumes alerts, IOCs, and forensic packages. & MTTD $<150\text{ ms}$; actionable alert rate $>90\%$. \\
+Platform Engineering & Operates Kubernetes, KEDA, Kafka, and Cilium. & Zero control-plane incidents; MTTR $<5\text{ min}$. \\
+Red Team / Pentesters & Validates detection and exercises decoys. & Dwell time $>120\text{ s}$; 0 breakouts. \\
+Compliance / Audit & Requires evidence of intrusion detection. & Automated forensic package on demand. \\
+Finance / FinOps & Tracks cloud and compute cost ownership. & Cost/decoy-hour $<\$0.02$; $>70\%$ savings. \\
+CISO / Leadership & Oversees risk reduction and security posture. & Reduced blast radius and improved MTTR. \\
+\bottomrule
+\end{tabularx}
+\caption{Stakeholder map and primary success criteria.}
+\end{table}
+
+\subsection*{\color{accentteal} 7.3 Risk Assessment \& Mitigation}
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\textwidth}{>{\bfseries\color{brandnavy}}p{3.2cm} >{\raggedright\arraybackslash}p{4.3cm} >{\centering\arraybackslash}p{1.6cm} >{\raggedright\arraybackslash}X}
+\toprule
+\rowcolor{lightbg}
+\textbf{Risk} & \textbf{Description} & \textbf{Severity} & \textbf{Mitigation Strategy} \\
+\midrule
+Kernel Compatibility & CO-RE eBPF probes may fail on older kernels lacking BTF. & High & Enforce test matrix (Ubuntu 22.04/24.04, kernel 5.15+); verify BTF at node join. \\
+\midrule
+KEDA Thrashing & Rapid scale-up/down oscillation under bursty probe traffic. & Medium & Configure hysteresis: 60~s scale-up cooldown, 300~s scale-down stabilization window. \\
+\midrule
+Supply-Chain Compromise & Tampered or malicious decoy container images. & High & Reproducible Buildpacks, \texttt{cosign} signatures, Syft SBOM, Kyverno admission verification. \\
+\midrule
+Telemetry Backpressure & Kafka broker outage or Fluent Bit buffer overflow under DDoS. & Medium & Multi-broker KRaft cluster, disk-backed Fluent Bit buffers, partitioned topics. \\
+\bottomrule
+\end{tabularx}
+\caption{Technical and operational risk matrix with mitigation controls.}
+\end{table}
+
+\vspace{6pt}
+
+% ------------------------------------------------------------------
+% SECTION 8
+% ------------------------------------------------------------------
+\section*{\color{brandnavy} 8. References \& AI Disclosure}
+
+\begin{enumerate}
+    \item C.~Gupta, T.~van~Ede, and A.~Continella, ``HoneyKube: Designing and Deploying a Microservices-based Web Honeypot,'' \textit{IEEE Security and Privacy Workshops (SPW)}, 2023.
+    \item Q.~Chen et~al., ``ShadowKube: Enhancing Kubernetes Security with Behavioral Monitoring and Honeypot Integration,'' \textit{Cybersecurity}, vol.~8, art.~63, 2025.
+    \item S.~Kounev et~al., ``Serverless Computing: What It Is, and What It Is Not?,'' \textit{Communications of the ACM}, vol.~66, no.~9, 2023.
+    \item E.~Jonas et~al., ``Cloud Programming Simplified: A Berkeley View on Serverless Computing,'' UC Berkeley Technical Report, 2019.
+    \item S.~Gwak, T.~Doan, and S.~Jung, ``Container Instrumentation and Enforcement System for Runtime Security of Kubernetes Platform with eBPF,'' \textit{Intelligent Automation \& Soft Computing}, vol.~37, no.~2, 2023.
+    \item CNCF, ``KEDA: Kubernetes Event-driven Autoscaling,'' \url{https://keda.sh}, 2024.
+    \item Cilium Authors, ``Cilium: eBPF-based Networking, Observability, and Security,'' \url{https://cilium.io}, 2024.
+    \item gVisor Authors, ``gVisor: Application Kernel for Containers,'' \url{https://gvisor.dev}, 2024.
+    \item Kata Containers, ``Lightweight VMs for Container Isolation,'' \url{https://katacontainers.io}, 2024.
+    \item MITRE, ``CALDERA: Adversary Emulation Framework,'' \url{https://caldera.mitre.org}, 2024.
+\end{enumerate}
+
+\vspace{4pt}
+\noindent \textbf{AI Disclosure:} Generative AI was utilized during the preparation of this project plan as a brainstorming partner for architectural design trade-offs and to assist in structuring and formatting the LaTeX report. All final engineering decisions, experimental methodology, and subsequent implementations are the original work of the authors.
+
+\end{document}
