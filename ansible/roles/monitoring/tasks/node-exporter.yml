@@ -1,0 +1,76 @@
+---
+- name: Deploy node-exporter
+  kubernetes.core.k8s:
+    state: present
+    definition: |
+      apiVersion: apps/v1
+      kind: DaemonSet
+      metadata:
+        name: node-exporter
+        namespace: monitoring
+        labels:
+          app: node-exporter
+      spec:
+        selector:
+          matchLabels:
+            app: node-exporter
+        template:
+          metadata:
+            labels:
+              app: node-exporter
+          spec:
+            hostNetwork: true
+            hostPID: true
+            containers:
+              - name: node-exporter
+                image: prometheus/node-exporter:v{{ node_exporter_version }}
+                args:
+                  - --path.rootfs=/host
+                  - --collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($|/)
+                ports:
+                  - containerPort: 9100
+                    name: http
+                resources:
+                  requests:
+                    cpu: 50m
+                    memory: 50Mi
+                  limits:
+                    cpu: 200m
+                    memory: 100Mi
+                volumeMounts:
+                  - name: proc
+                    mountPath: /host/proc
+                    readOnly: true
+                  - name: sys
+                    mountPath: /host/sys
+                    readOnly: true
+                  - name: root
+                    mountPath: /host
+                    readOnly: true
+            volumes:
+              - name: proc
+                hostPath:
+                  path: /proc
+              - name: sys
+                hostPath:
+                  path: /sys
+              - name: root
+                hostPath:
+                  path: /
+            tolerations:
+              - operator: Exists
+      ---
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: node-exporter
+        namespace: monitoring
+        labels:
+          app: node-exporter
+      spec:
+        ports:
+          - port: 9100
+            targetPort: http
+            name: http
+        selector:
+          app: node-exporter

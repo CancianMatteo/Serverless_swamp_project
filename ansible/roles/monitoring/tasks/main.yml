@@ -1,0 +1,119 @@
+---
+- name: Create monitoring namespace
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: monitoring
+        labels:
+          name: monitoring
+
+- name: Create Prometheus configuration directory
+  file:
+    path: /etc/prometheus
+    state: directory
+    mode: '0755'
+
+- name: Create Prometheus rules directory
+  file:
+    path: /etc/prometheus/rules
+    state: directory
+    mode: '0755'
+
+- name: Create Prometheus data directory
+  file:
+    path: /var/lib/prometheus
+    state: directory
+    mode: '0755'
+
+- name: Download and install Prometheus
+  shell: |
+    cd /tmp && \
+    curl -sL https://github.com/prometheus/prometheus/releases/download/v{{ prometheus_version }}/prometheus-{{ prometheus_version }}.linux-amd64.tar.gz | tar xz && \
+    mv prometheus-{{ prometheus_version }}.linux-amd64/prometheus /usr/local/bin/ && \
+    mv prometheus-{{ prometheus_version }}.linux-amd64/promtool /usr/local/bin/ && \
+    chmod +x /usr/local/bin/prometheus /usr/local/bin/promtool
+  args:
+    creates: /usr/local/bin/prometheus
+
+- name: Deploy Prometheus configuration from template
+  template:
+    src: prometheus.yml.j2
+    dest: /etc/prometheus/prometheus.yml
+    mode: '0644'
+  notify: restart prometheus
+
+- name: Deploy alerting rules from template
+  template:
+    src: alerts.yml.j2
+    dest: /etc/prometheus/rules/alerts.yml
+    mode: '0644'
+  notify: restart prometheus
+
+- name: Write Prometheus systemd service
+  copy:
+    dest: /etc/systemd/system/prometheus.service
+    content: |
+      [Unit]
+      Description=Prometheus
+      After=network.target
+      
+      [Service]
+      Type=simple
+      User=root
+      Group=root
+      ExecStart=/usr/local/bin/prometheus \
+        --config.file=/etc/prometheus/prometheus.yml \
+        --storage.tsdb.path=/var/lib/prometheus \
+        --storage.tsdb.retention.time={{ prometheus_retention_days }}d \
+        --storage.tsdb.retention.size=10GB \
+        --web.enable-lifecycle \
+        --web.enable-admin-api \
+        --web.listen-address=0.0.0.0:9090
+      Restart=on-failure
+      RestartSec=5
+      LimitNOFILE=65536
+      
+      [Install]
+      WantedBy=multi-user.target
+    mode: '0644'
+
+- name: Enable and start Prometheus
+  systemd:
+    name: prometheus
+    enabled: true
+    state: started
+
+- name: Wait for Prometheus to be ready
+  uri:
+    url: http://localhost:9090/-/ready
+    status_code: 200
+  register: prometheus_health
+  retries: 15
+  delay: 5
+  until: prometheus_health.status == 200
+
+- name: Deploy kube-state-metrics
+  include_tasks: kube-state-metrics.yml
+
+- name: Deploy node-exporter
+  include_tasks: node-exporter.yml
+
+- name: Verify monitoring stack
+  shell: |
+    k3s kubectl get pods -n monitoring
+    k3s kubectl get svc -n monitoring
+  register: monitoring_pods
+  changed_when: false
+
+- name: Show monitoring pods
+  debug:
+    var: monitoring_pods.stdout_lines
+
+  handlers:
+    - name: restart prometheus
+      systemd:
+        name: prometheus
+        state: restarted

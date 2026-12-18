@@ -1,0 +1,192 @@
+---
+- name: Create NATS configuration directory
+  file:
+    path: /etc/nats
+    state: directory
+    mode: '0755'
+
+- name: Create NATS data directory
+  file:
+    path: /var/lib/nats/jetstream
+    state: directory
+    mode: '0755'
+    owner: root
+    group: root
+
+- name: Write NATS server configuration
+  copy:
+    dest: /etc/nats/nats-server.conf
+    content: |
+      # Server configuration
+      listen: 0.0.0.0:4222
+      pid_file: "/var/run/nats/nats-server.pid"
+      
+      # JetStream configuration
+      jetstream {
+        store_dir: "/var/lib/nats/jetstream"
+        max_memory: {{ jetstream_max_memory }}
+        max_file_store: {{ jetstream_max_bytes }}
+      }
+      
+      # Monitoring
+      http: 0.0.0.0:8222
+      
+      # Logging
+      log_file: "/var/log/nats/nats-server.log"
+      log_size_limit: 100MB
+      log_rotate: true
+      
+      # Authorization (disabled for local, enable for production)
+      # authorization {
+      #   user: nats
+      #   password: changeme
+      #   timeout: 2
+      # }
+      
+      # Connection limits
+      max_connections: 1000
+      max_control_line: 4096
+      max_payload: 1MB
+      
+      # TLS (disabled for local development)
+      # tls {
+      #   cert_file: "/etc/nats/certs/server-cert.pem"
+      #   key_file: "/etc/nats/certs/server-key.pem"
+      # }
+    mode: '0644'
+
+- name: Create NATS log directory
+  file:
+    path: /var/log/nats
+    state: directory
+    mode: '0755'
+
+- name: Write NATS systemd service
+  copy:
+    dest: /etc/systemd/system/nats-server.service
+    content: |
+      [Unit]
+      Description=NATS Server with JetStream
+      After=network.target
+      
+      [Service]
+      Type=simple
+      User=root
+      Group=root
+      ExecStart=/usr/local/bin/nats-server -c /etc/nats/nats-server.conf
+      Restart=on-failure
+      RestartSec=5
+      LimitNOFILE=65536
+      LimitNPROC=4096
+      
+      [Install]
+      WantedBy=multi-user.target
+    mode: '0644'
+
+- name: Download and install NATS server
+  shell: |
+    cd /tmp && \
+    curl -sL https://github.com/nats-io/nats-server/releases/download/v{{ nats_version }}/nats-server-v{{ nats_version }}-linux-amd64.tar.gz | tar xz && \
+    mv nats-server-v{{ nats_version }}-linux-amd64/nats-server /usr/local/bin/ && \
+    chmod +x /usr/local/bin/nats-server
+  args:
+    creates: /usr/local/bin/nats-server
+
+- name: Install NATS CLI
+  shell: |
+    cd /tmp && \
+    curl -sL https://github.com/nats-io/natscli/releases/download/v0.1.4/nats-0.1.4-linux-amd64.tar.gz | tar xz && \
+    mv nats /usr/local/bin/ && \
+    chmod +x /usr/local/bin/nats
+  args:
+    creates: /usr/local/bin/nats
+
+- name: Enable and start NATS server
+  systemd:
+    name: nats-server
+    enabled: true
+    state: started
+
+- name: Wait for NATS to be ready
+  uri:
+    url: http://localhost:8222/varz
+    status_code: 200
+  register: nats_health
+  retries: 15
+  delay: 5
+  until: nats_health.status == 200
+
+- name: Create JetStream streams
+  shell: |
+    nats --server localhost:4222 stream add WAKE_EVENTS \
+      --subjects "wake.>" \
+      --max-bytes {{ jetstream_max_bytes }} \
+      --max-msgs -1 \
+      --max-msg-size 1MB \
+      --storage file \
+      --retention limits \
+      --discard old \
+      --max-age {{ jetstream_retention_days }}d \
+      --replicas 1 \
+      --dupe-window 2m \
+      --allow-rollup-hq
+      
+    nats --server localhost:4222 stream add LIFECYCLE_EVENTS \
+      --subjects "lifecycle.>" \
+      --max-bytes {{ jetstream_max_bytes }} \
+      --max-msgs -1 \
+      --max-msg-size 1MB \
+      --storage file \
+      --retention limits \
+      --discard old \
+      --max-age {{ jetstream_retention_days }}d \
+      --replicas 1
+      
+    nats --server localhost:4222 stream add ALERTS \
+      --subjects "alerts.>" \
+      --max-bytes {{ jetstream_max_bytes }} \
+      --max-msgs -1 \
+      --max-msg-size 1MB \
+      --storage file \
+      --retention limits \
+      --discard old \
+      --max-age {{ jetstream_retention_days }}d \
+      --replicas 1
+      
+    nats --server localhost:4222 stream add WORK_QUEUE \
+      --subjects "work.>" \
+      --max-bytes {{ jetstream_max_bytes }} \
+      --max-msgs 100000 \
+      --max-msg-size 1MB \
+      --storage file \
+      --retention workqueue \
+      --discard old \
+      --max-age 1d \
+      --replicas 1
+      
+    nats --server localhost:4222 stream add TELEMETRY \
+      --subjects "telemetry.>" \
+      --max-bytes {{ jetstream_max_bytes }} \
+      --max-msgs -1 \
+      --max-msg-size 1MB \
+      --storage file \
+      --retention limits \
+      --discard old \
+      --max-age {{ jetstream_retention_days }}d \
+      --replicas 1
+  register: js_streams
+  changed_when: "'Created' in js_streams.stdout or 'updated' in js_streams.stdout"
+  failed_when: false
+
+- name: Show stream creation output
+  debug:
+    var: js_streams.stdout_lines
+
+- name: Verify streams
+  command: nats --server localhost:4222 stream ls
+  register: stream_list
+  changed_when: false
+
+- name: Show stream list
+  debug:
+    var: stream_list.stdout_lines

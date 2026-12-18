@@ -1,0 +1,145 @@
+---
+- name: Install UFW
+  apt:
+    name: ufw
+    state: present
+
+- name: Reset UFW to defaults
+  ufw:
+    state: reset
+  ignore_errors: true
+
+- name: Set default policies
+  ufw:
+    direction: "{{ item.direction }}"
+    policy: "{{ item.policy }}"
+  loop:
+    - { direction: 'incoming', policy: 'deny' }
+    - { direction: 'outgoing', policy: 'allow' }
+    - { direction: 'routed', policy: 'deny' }
+
+- name: Allow SSH from admin CIDRs only
+  ufw:
+    rule: allow
+    port: '22'
+    proto: tcp
+    src: "{{ item }}"
+  loop: "{{ allowed_admin_cidrs | default(['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']) }}"
+  when: allowed_admin_cidrs is defined
+
+- name: Allow SSH from anywhere (fallback - restrict in production)
+  ufw:
+    rule: allow
+    port: '22'
+    proto: tcp
+  when: allowed_admin_cidrs is not defined
+
+- name: Allow k3s API server (restrict to localhost and admin CIDRs)
+  ufw:
+    rule: allow
+    port: '6443'
+    proto: tcp
+    src: "{{ item }}"
+  loop:
+    - '127.0.0.1'
+    - '::1'
+  when: true
+
+- name: Allow Flannel VXLAN (UDP 8472) - localhost only
+  ufw:
+    rule: allow
+    port: '8472'
+    proto: udp
+    src: '127.0.0.1'
+
+- name: Allow decoy ports from allowlisted CIDRs
+  ufw:
+    rule: allow
+    port: "{{ item.port }}"
+    proto: "{{ item.proto }}"
+    src: "{{ allowed_decoy_cidrs | default('10.0.0.0/8,172.16.0.0/12,192.168.0.0/16') }}"
+  loop:
+    - { port: '2222', proto: 'tcp' }   # SSH honeypot
+    - { port: '6379', proto: 'tcp' }   # Redis honeypot
+    - { port: '8080', proto: 'tcp' }   # HTTP honeypot
+    - { port: '80', proto: 'tcp' }     # HTTP honeypot alt
+  when: allowed_decoy_cidrs is defined
+
+- name: Allow decoy ports from anywhere (fallback)
+  ufw:
+    rule: allow
+    port: "{{ item.port }}"
+    proto: "{{ item.proto }}"
+  loop:
+    - { port: '2222', proto: 'tcp' }
+    - { port: '6379', proto: 'tcp' }
+    - { port: '8080', proto: 'tcp' }
+    - { port: '80', proto: 'tcp' }
+  when: allowed_decoy_cidrs is not defined
+
+- name: Allow Prometheus scrape from monitoring namespace
+  ufw:
+    rule: allow
+    port: '9090'
+    proto: tcp
+    src: '127.0.0.1'
+
+- name: Allow NATS from localhost
+  ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+    src: '127.0.0.1'
+  loop:
+    - '4222'   # NATS client
+    - '8222'   # NATS monitoring
+
+- name: Allow Fluent Bit from localhost
+  ufw:
+    rule: allow
+    port: '24224'
+    proto: tcp
+    src: '127.0.0.1'
+
+- name: Enable UFW logging
+  ufw:
+    logging: 'medium'
+
+- name: Enable UFW
+  ufw:
+    state: enabled
+
+- name: Show UFW status
+  command: ufw status numbered
+  register: ufw_status
+  changed_when: false
+
+- name: Display firewall rules
+  debug:
+    var: ufw_status.stdout_lines
+
+- name: Install fail2ban for additional protection
+  apt:
+    name: fail2ban
+    state: present
+
+- name: Configure fail2ban for SSH
+  copy:
+    dest: /etc/fail2ban/jail.d/sshd.conf
+    content: |
+      [sshd]
+      enabled = true
+      port = 22
+      filter = sshd
+      logpath = /var/log/auth.log
+      maxretry = 3
+      bantime = 3600
+      findtime = 600
+    mode: '0644'
+  notify: restart fail2ban
+
+  handlers:
+    - name: restart fail2ban
+      systemd:
+        name: fail2ban
+        state: restarted

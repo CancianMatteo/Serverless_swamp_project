@@ -1,0 +1,36 @@
+---
+# Pinned component versions for reproducible deployments
+k3s_version: "v1.28.12+k3s1"
+keda_version: "2.21.0"
+nats_version: "2.10.18"
+gvisor_version: "20240626"
+tetragon_version: "v1.3.0"
+fluent_bit_version: "3.1.9"
+prometheus_version: "2.47.2"
+node_exporter_version: "1.7.0"
+kube_state_metrics_version: "2.10.0"
+containerd_version: "1.7.13"
+go_version: "1.22.4"
+checkov_version: "3.2.302"
+
+# Runtime classes
+runc_runtime_class: "runc"
+gvisor_runtime_class: "runsc-systrap"
+
+# KEDA settings
+keda_polling_interval: 10
+keda_cooldown_period: 30
+
+# Resource limits
+default_memory_limit: "512Mi"
+default_cpu_limit: "500m"
+default_memory_request: "128Mi"
+default_cpu_request: "100m"
+
+# JetStream settings
+jetstream_retention_days: 7
+jetstream_max_bytes: "1GB"
+jetstream_max_memory: "512MB"
+
+# Prometheus retention
+prometheus_retention_days: 7

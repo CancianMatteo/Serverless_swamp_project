@@ -1,0 +1,79 @@
+---
+- name: Download and install k3s
+  shell: |
+    curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="{{ k3s_version }}" \
+      INSTALL_K3S_EXEC="--disable traefik --flannel-backend=wireguard-native --write-kubeconfig-mode=644 --kubelet-arg=max-pods=110 --kubelet-arg=eviction-hard=memory.available<500Mi,nodefs.available<10% --kubelet-arg=eviction-minimum-reclaim=memory.available=1Gi,nodefs.available=1Gi" \
+      sh -
+  args:
+    creates: /usr/local/bin/k3s
+  environment:
+    K3S_TOKEN: "{{ k3s_token | default('') }}"
+
+- name: Wait for k3s to be ready
+  command: k3s kubectl wait --for=condition=Ready nodes --all --timeout=120s
+  register: k3s_ready
+  retries: 10
+  delay: 10
+  until: k3s_ready.rc == 0
+
+- name: Create kubeconfig for non-root user
+  copy:
+    src: /etc/rancher/k3s/k3s.yaml
+    dest: /home/{{ ansible_user }}/.kube/config
+    remote_src: true
+    mode: '0600'
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+
+- name: Set KUBECONFIG environment variable
+  lineinfile:
+    path: /home/{{ ansible_user }}/.bashrc
+    line: 'export KUBECONFIG=$HOME/.kube/config'
+    state: present
+    create: true
+
+- name: Apply k3s configurations
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('file', item) }}"
+  loop:
+    - "{{ playbook_dir }}/manifests/k3s-config/runtimeclass.yaml"
+    - "{{ playbook_dir }}/manifests/k3s-config/resourcequotas.yaml"
+    - "{{ playbook_dir }}/manifests/k3s-config/limitranges.yaml"
+  when: item is file
+
+- name: Label node for workload scheduling
+  shell: |
+    k3s kubectl label node $(hostname) \
+      node-type=edge \
+      workload=serverless-swamp \
+      --overwrite
+  register: node_label
+  changed_when: "'label' in node_label.stdout"
+
+- name: Taint node for critical workloads only
+  shell: |
+    k3s kubectl taint node $(hostname) \
+      critical=serverless-swamp:NoSchedule \
+      --overwrite
+  register: node_taint
+  changed_when: "'taint' in node_taint.stdout"
+  failed_when: false
+
+- name: Verify cluster info
+  command: k3s kubectl cluster-info
+  register: cluster_info
+  changed_when: false
+
+- name: Show cluster info
+  debug:
+    var: cluster_info.stdout_lines
+
+- name: Verify k3s version
+  command: k3s --version
+  register: k3s_version_output
+  changed_when: false
+
+- name: Confirm k3s version
+  debug:
+    msg: "Installed k3s version: {{ k3s_version_output.stdout }}"

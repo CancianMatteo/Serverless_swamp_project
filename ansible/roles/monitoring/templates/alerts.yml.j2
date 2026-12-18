@@ -1,0 +1,57 @@
+groups:
+  - name: serverless-swamp-alerts
+    interval: 30s
+    rules:
+      - alert: ProxyHighWaitingConnections
+        expr: sum(waiting_connections) > 100
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High number of waiting connections"
+          description: "{{ $value }} connections waiting for decoy activation"
+
+      - alert: DecoyActivationFailure
+        expr: increase(wake_events_total{result="failure"}[5m]) > 5
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Decoy activation failures detected"
+          description: "Multiple decoy activation failures in last 5 minutes"
+
+      - alert: KEDAScalingThrashing
+        expr: changes(keda_scaledobject_desired_replicas[5m]) > 10
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "KEDA thrashing detected"
+          description: "Replica count changing rapidly"
+
+      - alert: JetStreamDiskUsageHigh
+        expr: (nats_stream_bytes / nats_stream_max_bytes) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "JetStream disk usage high"
+          description: "Stream {{ $labels.stream }} at {{ $value | humanizePercentage }} capacity"
+
+      - alert: VPSMemoryPressure
+        expr: (node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes) / node_memory_MemTotal_bytes > 0.85
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "VPS memory pressure"
+          description: "Memory usage above 85%"
+
+      - alert: DecoyPodOOMKilled
+        expr: increase(kube_pod_container_status_terminated_reason{reason="OOMKilled"}[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Decoy pod OOM killed"
+          description: "Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} was OOM killed"

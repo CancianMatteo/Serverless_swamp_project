@@ -1,0 +1,18 @@
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: runsc-systrap
+  annotations:
+    description: "gVisor runsc in Systrap mode - primary sandbox runtime"
+handler: runsc-systrap
+---
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: runc-hardened
+  annotations:
+    description: "Hardened runc with seccomp, no-new-privileges, AppArmor - comparison runtime"
+handler: runc
+---
+# This RuntimeClass is created by the gVisor installation
+# The handler "runsc-systrap" must be configured in containerd config.toml

@@ -1,0 +1,86 @@
+---
+- name: Bootstrap Edge VPS for Serverless Swamp
+  hosts: edge
+  become: true
+  vars_files:
+    - vars/versions.yml
+  pre_tasks:
+    - name: Update apt cache
+      apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Install base packages
+      apt:
+        name:
+          - curl
+          - wget
+          - gnupg
+          - lsb-release
+          - software-properties-common
+          - apt-transport-https
+          - ca-certificates
+          - jq
+          - git
+          - htop
+          - iotop
+          - sysstat
+        state: present
+
+    - name: Verify KVM availability
+      command: kvm-ok
+      register: kvm_check
+      failed_when: false
+      changed_when: false
+
+    - name: Report KVM status
+      debug:
+        msg: "KVM: {{ 'available' if kvm_check.rc == 0 else 'NOT available - gVisor Systrap required' }}"
+
+    - name: Verify BTF availability
+      stat:
+        path: /sys/kernel/btf/vmlinux
+      register: btf_check
+
+    - name: Report BTF status
+      debug:
+        msg: "BTF: {{ 'available' if btf_check.stat.exists else 'NOT available - Tetragon limited' }}"
+
+  roles:
+    - role: os-hardening
+      tags: [os-hardening]
+
+    - role: firewall
+      tags: [firewall]
+
+    - role: containerd
+      tags: [containerd]
+
+    - role: k3s
+      tags: [k3s]
+
+    - role: nats
+      tags: [nats]
+
+    - role: monitoring
+      tags: [monitoring]
+
+  post_tasks:
+    - name: Verify k3s is running
+      command: k3s kubectl get nodes
+      register: k3s_nodes
+      changed_when: false
+
+    - name: Show cluster status
+      debug:
+        var: k3s_nodes.stdout_lines
+
+    - name: Verify NATS JetStream
+      command: nats --server localhost:4222 stream ls
+      register: nats_streams
+      changed_when: false
+      failed_when: false
+
+    - name: Show NATS streams
+      debug:
+        var: nats_streams.stdout_lines

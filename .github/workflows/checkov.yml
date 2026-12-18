@@ -1,0 +1,118 @@
+name: Checkov IaC Security Scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  checkov:
+    name: Checkov Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Checkov
+        run: pip install checkov==3.2.302
+
+      - name: Run Checkov on Kubernetes manifests
+        run: |
+          checkov -d manifests/ \
+            --framework kubernetes \
+            --compact \
+            --quiet \
+            --output cli \
+            --output json:checkov-k8s-results.json \
+            --output sarif:checkov-k8s-results.sarif \
+            --skip-check CKV_K8S_20,CKV_K8S_21,CKV_K8S_22
+        continue-on-error: true
+
+      - name: Run Checkov on Dockerfiles
+        run: |
+          checkov -d docker/ \
+            --framework dockerfile \
+            --compact \
+            --quiet \
+            --output cli \
+            --output json:checkov-docker-results.json \
+            --output sarif:checkov-docker-results.sarif
+        continue-on-error: true
+
+      - name: Run Checkov on Ansible
+        run: |
+          checkov -d ansible/ \
+            --framework ansible \
+            --compact \
+            --quiet \
+            --output cli \
+            --output json:checkov-ansible-results.json \
+            --output sarif:checkov-ansible-results.sarif
+        continue-on-error: true
+
+      - name: Run Checkov on Terraform/OpenTofu (if present)
+        if: hashFiles('tofu/**/*.tf') != '' || hashFiles('terraform/**/*.tf') != ''
+        run: |
+          checkov -d tofu/ -d terraform/ \
+            --framework terraform \
+            --compact \
+            --quiet \
+            --output cli \
+            --output json:checkov-tf-results.json \
+            --output sarif:checkov-tf-results.sarif
+        continue-on-error: true
+
+      - name: Upload SARIF results
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          category: checkov
+          sarif_file: checkov-k8s-results.sarif
+
+      - name: Upload SARIF results (Docker)
+        uses: github/codeql-action/upload-sarif@v3
+        if: always() && hashFiles('checkov-docker-results.sarif') != ''
+        with:
+          category: checkov-docker
+          sarif_file: checkov-docker-results.sarif
+
+      - name: Upload SARIF results (Ansible)
+        uses: github/codeql-action/upload-sarif@v3
+        if: always() && hashFiles('checkov-ansible-results.sarif') != ''
+        with:
+          category: checkov-ansible
+          sarif_file: checkov-ansible-results.sarif
+
+      - name: Upload SARIF results (Terraform)
+        uses: github/codeql-action/upload-sarif@v3
+        if: always() && hashFiles('checkov-tf-results.sarif') != ''
+        with:
+          category: checkov-terraform
+          sarif_file: checkov-tf-results.sarif
+
+      - name: Checkov Summary
+        if: always()
+        run: |
+          echo "## Checkov Scan Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          for f in checkov-*-results.json; do
+            if [ -f "$f" ]; then
+              echo "### $f" >> $GITHUB_STEP_SUMMARY
+              echo "" >> $GITHUB_STEP_SUMMARY
+              jq -r '.summary | "Passed: \(.passed), Failed: \(.failed), Skipped: \(.skipped)"' "$f" >> $GITHUB_STEP_SUMMARY 2>/dev/null || echo "No summary available" >> $GITHUB_STEP_SUMMARY
+              echo "" >> $GITHUB_STEP_SUMMARY
+            fi
+          done

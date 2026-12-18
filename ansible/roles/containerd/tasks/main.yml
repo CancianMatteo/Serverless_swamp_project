@@ -1,0 +1,90 @@
+---
+- name: Install containerd dependencies
+  apt:
+    name:
+      - containerd.io={{ containerd_version }}*
+    state: present
+  vars:
+    containerd_version: "1.7.13"
+
+- name: Create containerd config directory
+  file:
+    path: /etc/containerd
+    state: directory
+    mode: '0755'
+
+- name: Generate default containerd config
+  command: containerd config default
+  register: containerd_default_config
+  changed_when: false
+
+- name: Write optimized containerd config
+  copy:
+    dest: /etc/containerd/config.toml
+    content: |
+      version = 2
+      [plugins]
+        [plugins."io.containerd.grpc.v1.cri"]
+          sandbox_image = "registry.k8s.io/pause:3.9"
+          [plugins."io.containerd.grpc.v1.cri".containerd]
+            snapshotter = "overlayfs"
+            [plugins."io.containerd.grpc.v1.cri".containerd.runtimes]
+              [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runc]
+                runtime_type = "io.containerd.runc.v2"
+                [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runc.options]
+                  SystemdCgroup = true
+              [plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runsc]
+                runtime_type = "io.containerd.runsc.v1"
+          [plugins."io.containerd.grpc.v1.cri".cni]
+            bin_dir = "/opt/cni/bin"
+            conf_dir = "/etc/cni/net.d"
+      [metrics]
+        address = "0.0.0.0:9090"
+        grpc_histogram = true
+    mode: '0644'
+  notify: restart containerd
+
+- name: Configure containerd for K3s integration
+  lineinfile:
+    path: /etc/containerd/config.toml
+    regexp: '^disabled_plugins'
+    line: 'disabled_plugins = ["cri"]'
+    state: absent
+
+- name: Enable and start containerd
+  systemd:
+    name: containerd
+    enabled: true
+    state: started
+
+- name: Verify containerd is running
+  command: ctr version
+  register: containerd_version
+  changed_when: false
+
+- name: Show containerd version
+  debug:
+    var: containerd_version.stdout_lines
+
+- name: Install crictl for debugging
+  unarchive:
+    src: "https://github.com/kubernetes-sigs/cri-tools/releases/download/v1.28.0/crictl-v1.28.0-linux-amd64.tar.gz"
+    dest: /usr/local/bin
+    remote_src: true
+    mode: '0755'
+
+- name: Configure crictl
+  copy:
+    dest: /etc/crictl.yaml
+    content: |
+      runtime-endpoint: unix:///run/containerd/containerd.sock
+      image-endpoint: unix:///run/containerd/containerd.sock
+      timeout: 10
+      debug: false
+    mode: '0644'
+
+  handlers:
+    - name: restart containerd
+      systemd:
+        name: containerd
+        state: restarted
