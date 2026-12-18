@@ -25,15 +25,6 @@
 \definecolor{lightbg}{HTML}{F8FAFC}
 \definecolor{rulecolor}{HTML}{CBD5E1}
 
-\hypersetup{
-    colorlinks=true,
-    linkcolor=primaryblue,
-    urlcolor=primaryblue,
-    citecolor=accentteal,
-    pdfauthor={Matteo Cancian, Marco Del Pio Luogo},
-    pdftitle={Serverless Swamp Project Plan Report v3.1}
-}
-
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
 \setlength{\emergencystretch}{2em}
@@ -123,6 +114,8 @@ It will not be exposed as an open proxy or co-located with production workloads.
 To model realistic SME operations without exceeding student budget constraints, the architecture splits responsibilities across three layers.
 An Ubuntu 4~vCPU / 8~GB RAM VPS serves as the primary \textbf{Edge Node} (matching the \textit{Exoscale Large} node profile in the course testbed), while \textbf{Azure for Students} supplies the elastic \textbf{Cloud Layer}.
 
+% Requires TikZ libraries: arrows.meta, fit, backgrounds (and your existing colors:
+% darkgray, accentteal, primaryblue, lightbg, rulecolor, brandnavy)
 \begin{figure}[htbp]
 \centering
 \resizebox{\textwidth}{!}{%
@@ -131,65 +124,114 @@ An Ubuntu 4~vCPU / 8~GB RAM VPS serves as the primary \textbf{Edge Node} (matchi
     component/.style={draw=darkgray, rounded corners=2pt, align=center, fill=white, inner sep=5pt, line width=0.6pt},
     serverless/.style={component, draw=accentteal, dashed, line width=0.9pt},
     cloud/.style={component, draw=primaryblue, fill=lightbg},
+    cloudserverless/.style={component, draw=accentteal, dashed, line width=0.9pt, fill=lightbg},
     flow/.style={-{Latex[length=2.2mm]}, thick, draw=primaryblue},
     controlflow/.style={-{Latex[length=2.2mm]}, thick, draw=accentteal, dashed},
-    lbl/.style={font=\tiny, fill=white, inner sep=1.5pt, rounded corners=1pt, align=center},
-    zone/.style={draw=rulecolor, rounded corners=5pt, inner sep=10pt, line width=0.8pt}
+    pullflow/.style={-{Latex[length=2.2mm]}, thick, densely dotted, draw=darkgray!70},
+    lbl/.style={font=\tiny, fill=white, inner sep=1.4pt, rounded corners=1pt, align=center},
+    zone/.style={draw=rulecolor, rounded corners=5pt, inner sep=8pt, line width=0.8pt}
 ]
 
-% Client esterno
-\node[component, text width=2.8cm] (client) at (-2.4, 4.2) {Authorised test client\\/external interaction\\SSH \textbar{} Redis \textbar{} HTTP};
+% External client
+\node[component, text width=2.8cm, minimum height=1.5cm] (client) at (-2.40, 3.20)
+    {Authorised test client /\\external interaction\\SSH \textbar{} Redis \textbar{} HTTP};
 
-% Colonna sinistra (Edge)
-\node[component, text width=3.5cm] (proxy) at (3.8, 4.2) {\textbf{Go wake-on-connect proxy}\\accept TCP; hold bytes/banner\\wake event + waiting metric};
-\node[component, text width=3.5cm] (controller) at (3.8, 0.9) {\textbf{Honey-Controller}\\\texttt{HoneyTrap} CRDs; readiness\\lifecycle and NetworkPolicies};
-\node[component, text width=3.5cm] (nats) at (3.8, -2.4) {\textbf{NATS JetStream}\\wake, lifecycle and alert events\\durable tar-pit work queue};
-\node[serverless, text width=3.5cm] (poison) at (3.8, -5.0) {\textbf{Poison Swamp workers (0--9)}\\stateless tar-pit / mitigation jobs};
+% Edge VPS: 2-column core with top controller and spanning bottom telemetry bar
+\node[component, text width=3.85cm, minimum height=1.4cm] (controller) at (6.40, 5.95)
+    {\textbf{Honey-Controller}\\\texttt{HoneyTrap} CRDs; lifecycle\\readiness \& NetworkPolicies};
 
-% Colonna destra (Edge)
-\node[serverless, text width=3.7cm] (decoy) at (11.2, 4.2) {\textbf{Ephemeral decoys (0--9)}\\Cowrie SSH \textbar{} Redis \textbar{} HTTP\\gVisor + default-deny egress};
-\node[component, text width=3.7cm] (keda) at (11.2, 0.9) {\textbf{KEDA 2.21 + Prometheus}\\waiting connections / queue lag\\scale $0 \leftrightarrow 1 \leftrightarrow 9$};
-\node[component, text width=3.7cm] (telemetry) at (11.2, -2.4) {\textbf{Fluent Bit + Tetragon}\\application/proxy log collection\\host-boundary security events};
+\node[component, text width=3.65cm, minimum height=1.7cm] (proxy) at (3.10, 3.20)
+    {\textbf{Go wake-on-connect proxy}\\accept TCP; hold bytes/banner\\wake event + waiting metric};
 
-% Cloud layer
-\node[cloud, text width=4.2cm] (azure) at (18.2, -0.75) {\textbf{Azure for Students}\\Event Grid $\rightarrow$ Functions /\\Container Apps enrichment\\Cosmos DB: IOCs + vectors\\Log Analytics: filtered alerts\\ACR: versioned container images};
+\node[serverless, text width=3.65cm, minimum height=1.7cm] (decoy) at (9.70, 3.20)
+    {\textbf{Ephemeral decoys (0--9)}\\Cowrie SSH \textbar{} Redis \textbar{} HTTP\\gVisor + default-deny egress};
 
-% Coordinate di appoggio per tenere i percorsi laterali dentro il box Edge VPS
-\coordinate (edgeL) at (0.85, 0);
-\coordinate (edgeR) at (14.2, 0);
+\node[component, text width=3.65cm, minimum height=1.55cm] (nats) at (3.10, 0.10)
+    {\textbf{NATS JetStream}\\wake, lifecycle \& alert events\\durable tar-pit work queue};
+
+\node[component, text width=3.65cm, minimum height=1.55cm] (keda) at (9.70, 0.10)
+    {\textbf{KEDA 2.21 + Prometheus}\\Prom: metrics (3--7\,d)\\KEDA: scale $0 \leftrightarrow 1 \leftrightarrow 9$};
+
+\node[serverless, text width=3.65cm, minimum height=1.4cm] (poison) at (9.70, -2.60)
+    {\textbf{Poison Swamp workers (0--10)}\\stateless tar-pit /\\mitigation jobs};
+
+\node[component, text width=10.25cm, minimum height=1.2cm] (telemetry) at (6.40, -5.00)
+    {\textbf{Fluent Bit + Tetragon}\\tails proxy, decoy \& worker stdout logs \enspace$\cdot$\enspace host-boundary eBPF security events only};
+
+% Cloud layer (stacked cleanly: registry, scale-to-zero compute, persistence/SIEM)
+\node[cloud, text width=4.1cm, minimum height=1.2cm] (acr) at (17.75, 5.30)
+    {\textbf{ACR (Standard student tier)}\\versioned decoy \& worker images};
+
+\node[cloudserverless, text width=4.1cm, minimum height=1.6cm] (azcompute) at (17.75, 0.50)
+    {\textbf{Event Grid $\rightarrow$ Functions /}\\\textbf{Container Apps}\\async IOC/STIX enrichment\\\& burst workers (scale-to-zero)};
+
+\node[cloud, text width=4.1cm, minimum height=1.65cm] (azstore) at (17.75, -3.10)
+    {\textbf{Cosmos DB (NoSQL, free tier)}\\IOCs + DiskANN vectors*\\\textbf{Log Analytics (5\,GB/mo free)}\\filtered SIEM alerts};
+
+\node[font=\tiny\itshape, text=darkgray, align=center] (aznote) at (17.75, -4.25)
+    {*or Table Storage if vectors are deferred};
+
+% Helper coordinates so internal rails stay cleanly inside the Edge VPS box
+\coordinate (edgeL) at (0.45, 0);
+\coordinate (edgeR) at (12.70, 0);
+\coordinate (edgeT) at (6.40, 7.38);
+\coordinate (lograil) at (12.55, 0);
 
 \begin{pgfonlayer}{background}
-    \node[zone, fit=(proxy)(decoy)(controller)(keda)(nats)(telemetry)(poison)(edgeL)(edgeR), label={[brandnavy, font=\small\bfseries]above:Edge VPS: Ubuntu 24.04 + k3s}] (edge) {};
-    \node[zone, fit=(azure), label={[primaryblue, font=\small\bfseries]above:Cloud layer}] (cloudzone) {};
+    \node[zone, fit=(controller)(proxy)(decoy)(nats)(keda)(poison)(telemetry)(edgeL)(edgeR)(edgeT),
+          label={[brandnavy, font=\small\bfseries]above:Edge VPS: Ubuntu 24.04 + k3s}] (edge) {};
+    \node[zone, fit=(acr)(azcompute)(azstore)(aznote),
+          label={[primaryblue, font=\small\bfseries]above:Cloud layer (Azure for Students)}] (cloudzone) {};
 \end{pgfonlayer}
 
-% Flussi principali (client -> proxy -> decoy)
+% 1. Client -> Proxy
 \draw[flow] (client.east) -- node[lbl, above]{1 connect} (proxy.west);
-\draw[flow] (proxy.east) -- node[lbl, above]{5 splice when ready} (decoy.west);
 
-% Flussi verticali interni
-\draw[controlflow] (proxy.south) -- node[lbl]{2 wake / waiting} (controller.north);
+% 2a/2b/2c. Wake path: fast wake (0->1), durable wake event, waiting metric
+\draw[controlflow, rounded corners=4pt] ([xshift=0.45cm]proxy.north) |- node[lbl, pos=0.35]{2a wake\\(0$\to$1)} (controller.west);
+\draw[flow] (proxy.south) -- node[lbl]{2b wake event} (nats.north);
+\draw[controlflow, rounded corners=4pt] ([yshift=-0.55cm]proxy.east) -- (6.40, 2.65) -- (6.40, 0.45) -- ([yshift=0.35cm]keda.west);
+\node[lbl] at (6.40, 1.55) {2c waiting\\metric};
+
+% Controller -> Decoy (CRD / NetPol reconciliation)
+\draw[controlflow, rounded corners=4pt] (controller.east) -| node[lbl, pos=0.72]{CRD /\\NetPol} (decoy.north);
+
+% 3. KEDA scaling (both dashed Edge pools)
 \draw[controlflow] (keda.north) -- node[lbl]{3 scale} (decoy.south);
-\draw[flow] (nats.south) -- node[lbl]{work} (poison.north);
+\draw[controlflow] (keda.south) -- node[lbl]{3 scale} (poison.north);
 
-% Flussi diagonali nella corsia centrale (ben separati)
-\draw[controlflow] ([yshift=-0.25cm]proxy.east) -- node[lbl, pos=0.28]{2 metrics} ([yshift=0.25cm]keda.west);
-\draw[controlflow] ([yshift=0.25cm]controller.east) -- node[lbl, pos=0.72]{4 desired state / ready} ([yshift=-0.25cm]decoy.west);
+% 4. Ready feedback & 5. Splice
+\draw[controlflow] ([yshift=-0.05cm]decoy.west) -- node[lbl]{4 ready} ([yshift=-0.05cm]proxy.east);
+\draw[flow] ([yshift=0.48cm]proxy.east) -- node[lbl]{5 splice} ([yshift=0.48cm]decoy.west);
 
-% Percorso laterale sinistro: proxy -> nats (evita Honey-Controller)
-\draw[flow, rounded corners=4pt] ([yshift=-0.3cm]proxy.west) -- (1.05, 3.9) -- node[lbl, pos=0.5]{2 event} (1.05, -2.4) -- (nats.west);
+% NATS -> KEDA (queue lag) & NATS -> Poison Swamp (work)
+\draw[controlflow] ([yshift=-0.25cm]nats.east) -- node[lbl]{lag metric} ([yshift=-0.25cm]keda.west);
+\draw[flow, rounded corners=4pt] ([xshift=0.60cm]nats.south) |- node[lbl, pos=0.72]{work} (poison.west);
 
-% Percorso laterale destro: decoy -> telemetry (evita KEDA)
-\draw[flow, rounded corners=4pt] ([yshift=-0.3cm]decoy.east) -- (14.0, 3.9) -- node[lbl, pos=0.5]{6 logs} (14.0, -2.1) -- ([yshift=0.3cm]telemetry.east);
+% 6. Log collection rail (proxy + decoys + workers -> telemetry)
+\draw[flow, rounded corners=4pt] ([xshift=-1.15cm]proxy.north) |- (12.55, 7.20) -- (12.55, -4.78) -- ([yshift=0.22cm]telemetry.east);
+\node[lbl] at (6.40, 7.20) {6 proxy logs};
+\draw[thick, draw=primaryblue] (decoy.east) -- (decoy.east -| lograil);
+\draw[thick, draw=primaryblue] (poison.east) -- (poison.east -| lograil);
+\fill[primaryblue] (decoy.east -| lograil) circle (1.3pt);
+\fill[primaryblue] (poison.east -| lograil) circle (1.3pt);
+\node[lbl] at (12.55, 1.62) {6 logs};
 
-% Flusso nats -> telemetry
-\draw[flow] (nats.east) -- node[lbl]{alerts} (telemetry.west);
+% 6. Structured events (telemetry -> NATS JetStream via left rail)
+\draw[flow, rounded corners=4pt] (telemetry.west) -- (0.55, -5.00) -- node[lbl, pos=0.5]{6 structured\\events} (0.55, 0.10) -- (nats.west);
 
-% Flusso verso Azure (Edge -> Cloud)
-\draw[flow, rounded corners=4pt] ([yshift=-0.2cm]telemetry.east) -- (15.1, -2.6) |- node[lbl, pos=0.62]{7 filtered events} (azure.west);
+% 7. Edge -> Cloud filtered alerts (cleanly split to Event Grid & Log Analytics)
+\draw[flow, rounded corners=4pt] ([yshift=-0.22cm]telemetry.east) -| (14.10, 0.50) -- (azcompute.west);
+\draw[flow] (14.10, -3.10) -- (azstore.west);
+\fill[primaryblue] (14.10, -3.10) circle (1.3pt);
+\node[lbl] at (14.10, -1.30) {7 filtered\\alerts};
+
+% Cloud enrichment -> persistence & ACR image pull -> Edge boundary
+\draw[flow] (azcompute.south) -- node[lbl]{enriched IOCs\\+ embeddings} (azstore.north);
+\draw[pullflow] (acr.west) -- node[lbl, above]{image pull} (acr.west -| edge.east);
 
 \end{tikzpicture}}
-\caption{Serverless Swamp application architecture. Solid blue arrows carry interactions/events; dashed teal arrows carry scaling and lifecycle control. Only dashed components scale to zero.}
+\caption{Merged Serverless Swamp architecture. Solid blue arrows carry traffic, logs, and events; dashed teal arrows carry scaling, readiness, and lifecycle control; the dotted arrow denotes container image pulls. Only dashed boxes scale to zero.}
 \label{fig:architecture}
 \end{figure}
 
@@ -319,7 +361,7 @@ An \$80 alert is a guardrail, not a spending cap.
 \end{table}
 
 \vspace{6pt}
-
+\newpage
 % ------------------------------------------------------------------
 % SECTION 5
 % ------------------------------------------------------------------
@@ -355,7 +397,7 @@ Cold-start ratio is recorded as a dependent variable per cooldown setting with n
 If \texttt{/sys/class/powercap/} exposes RAPL, Scaphandre measures idle watts and joules/session; otherwise, the report gives only CPU/resource proxies and makes no carbon-to-energy claim.
 
 \vspace{6pt}
-
+\newpage
 % ------------------------------------------------------------------
 % SECTION 6
 % ------------------------------------------------------------------
@@ -395,7 +437,7 @@ Apply the Section~5 targets and report every failed target. No public third-part
 % ------------------------------------------------------------------
 \section*{\color{brandnavy} 7. Risk Assessment \& Operational Guardrails}
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering
 \small
 \begin{tabularx}{\textwidth}{>{\bfseries\color{brandnavy}}p{2.8cm} >{\raggedright\arraybackslash}p{4.1cm} >{\centering\arraybackslash}p{1.4cm} >{\raggedright\arraybackslash}X}
