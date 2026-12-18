@@ -1,6 +1,6 @@
 \documentclass[11pt, a4paper]{article}
 
-\usepackage[a4paper, margin=2.0cm, top=2.2cm, bottom=2.2cm]{geometry}
+\usepackage[a4paper, margin=1.8cm, top=2.2cm, bottom=2cm]{geometry}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
@@ -11,6 +11,9 @@
 \usepackage{tabularx}
 \usepackage[table]{xcolor}
 \usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, backgrounds, fit, positioning}
 \usepackage{hyperref}
 
 % Color Palette
@@ -21,17 +24,9 @@
 \definecolor{lightbg}{HTML}{F8FAFC}
 \definecolor{rulecolor}{HTML}{CBD5E1}
 
-\hypersetup{
-    colorlinks=true,
-    linkcolor=primaryblue,
-    urlcolor=primaryblue,
-    citecolor=accentteal,
-    pdfauthor={Matteo Cancian, Marco Del Pio Luogo},
-    pdftitle={Serverless Swamp Project Plan Report v3.0}
-}
-
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
+\setlength{\emergencystretch}{2em}
 \setlist[itemize]{leftmargin=1.4em, itemsep=2pt, topsep=3pt, parsep=0pt}
 \setlist[enumerate]{leftmargin=1.5em, itemsep=2pt, topsep=3pt, parsep=0pt}
 \renewcommand{\arraystretch}{1.25}
@@ -43,7 +38,7 @@
     {\LARGE \bfseries \color{brandnavy} Serverless Swamp: Project Plan Report} \\[6pt]
     {\large \color{accentteal} Event-Driven Scale-to-Zero Deception \& Auto-Mitigation on Lightweight Kubernetes} \\[8pt]
     {\color{rulecolor} \rule{\textwidth}{1.2pt}} \\[5pt]
-    {\small \color{darkgray} \textbf{Authors:} Matteo Cancian, Marco Del Pio Luogo \quad|\quad \textbf{Course:} Serverless Distributed Systems \quad|\quad \textbf{Version:} v3.0 \quad|\quad \textbf{Date:} December 2026}
+    {\small \color{darkgray} \textbf{Authors:} Matteo Cancian, Marco Del Pio Luogo \quad|\quad \textbf{Course:} Serverless Distributed Systems \quad|\quad \textbf{Version:} v3.1 \quad|\quad \textbf{Date:} December 2026}
 \end{center}
 
 \vspace{6pt}
@@ -53,17 +48,59 @@
 % ------------------------------------------------------------------
 \section*{\color{brandnavy} 1. Executive Summary \& Project Scope}
 \color{darkgray}
-\textbf{Serverless Swamp} is a cloud-native, event-driven cyber deception framework designed for small-to-medium enterprise (SME) infrastructure. Building on the preliminary scenario established in Assignment~1 and evolving past always-on microservice honeypots such as the 2023 \textit{HoneyKube} architecture, this v3.0 plan resolves earlier architectural inconsistencies (removing heavy Apache Kafka, Kata Containers, OpenFaaS, and AWS/GCP assumptions) in favor of a lean, verified \textbf{Edge--Cloud Continuum} stack.
+\textbf{Serverless Swamp} is a cloud-native, lightweight, event-driven cyber deception framework designed for small-to-medium enterprise (SME) infrastructure, capable of scaling to larger deployments.
+Building on the preliminary scenario established in Assignment~1 and the 2023 \textit{HoneyKube} architecture~\cite{honeykube}, this plan replaces the earlier multi-node Kafka/Kata design with a lean, testable \textbf{Edge--Cloud Continuum} stack~\cite{course}.
+Serverless scaling applies to on-demand workloads: decoys and tar-pit workers scale to zero, while a small listener, control plane, broker, and telemetry layer stay running~\cite{kounev}.
 
-The core objective is to eliminate the idle memory waste, static attack surface, and fingerprinting exposure of continuously running honeypots. Ephemeral decoy pods and stateless \textit{Poison Swamp} tar-pit workers execute at the Edge strictly on demand (scaling from $0$ to $<5$ replicas per service on a constrained single-node test VPS simulating an SME host), while centralized enrichment, vector similarity search, and cold SIEM retention offload to \textbf{Azure for Students} free/student-tier services.
+The core objective is to reduce idle decoy memory and static fingerprinting exposure without losing the first attacker interaction.
+Ephemeral decoy pods and stateless \textit{Poison Swamp} tar-pit workers execute at the Edge on demand ($0$--$9$ replicas per service on a single-node VPS simulating an SME host).
+Filtered enrichment, vector similarity search, and SIEM retention offload to \textbf{Azure for Students}; it assumes no unmeasured energy or performance gain.
 
-\textbf{Scope:}
+\textbf{In Scope:}
+\begin{enumerate}
+    \item Reproducible Edge provisioning via Ansible (with optional OpenTofu for Azure) and Checkov IaC scanning;
+    \item \texttt{k3s}, \texttt{HoneyTrap} CRDs, a Go controller, and a Go wake-on-connect proxy;
+    \item KEDA 2.21 scaling ($0$--$9$ replicas) using Prometheus and NATS JetStream triggers;
+    \item SSH, Redis, and HTTP decoys with gVisor (\texttt{runsc}) and bounded host-side Tetragon telemetry;
+    \item Azure Container Apps/Functions, Cosmos DB, Log Analytics, Event Grid, and ACR integration; and
+    \item controlled comparison with static baseline honeypots.
+\end{enumerate}
+
+\textbf{Out of Scope (Future Roadmap):}
 \begin{itemize}
-    \item \textbf{In Scope:} (1) Reproducible Edge provisioning via Ansible (with optional OpenTofu/Terraform for cloud resources) and Checkov IaC security scanning; (2) lightweight Kubernetes (\texttt{k3s}) with \texttt{HoneyTrap} CRDs and a Go-based control plane; (3) event-driven scale-to-zero autoscaling ($0$--$4$ replicas) via KEDA 2.21; (4) low-latency messaging via NATS JetStream; (5) userspace syscall sandboxing via gVisor (\texttt{runsc}) paired with host-side eBPF telemetry (Tetragon); (6) hybrid cloud integration with Azure for Students (Container Apps, Functions, Cosmos DB, Log Analytics, Event Grid, ACR); and (7) controlled validation against static baseline honeypots.
-    \item \textbf{Out of Scope (Future Roadmap):} Adaptive LLM-driven interactive shell personalization on the Edge (optional cloud-side overflow only via Azure Container Apps), hardware-virtualized Kata micro-VM benchmarking on bare-metal hosts, and automated STIX/TAXII threat-feed syndication.
+    \item Adaptive LLM-driven shells;
+    \item Kata benchmarking on bare metal and automated STIX/TAXII syndication;
+    \item optional cosign/Syft/Kyverno supply-chain layer.
 \end{itemize}
+These are excluded to keep the three-month implementation and idle footprint small.
 
-\textbf{Success Criteria:} Meet the technical, containment, energy-awareness, and cost KPIs defined in Section~5 within the 12-week window, maintaining strict memory discipline on a 4~vCPU / 8~GB RAM Ubuntu Edge node while staying within the \$100~USD Azure for Students credit ceiling.
+\textbf{Success Criteria:} Meet the technical, containment, resource, and cost KPIs defined in Section~5 within the 12-week window on a 4~vCPU / 8~GB RAM Ubuntu Edge node, while staying well below the \$100~USD Azure for Students credit ceiling.
+
+\subsection*{\color{accentteal} 1.1 Intended Usage \& Stakeholders}
+The intended use is \textbf{controlled defensive deception and repeatable serverless evaluation}, not production attack blocking.
+An operator declares SSH, Redis, and HTTP \texttt{HoneyTrap} resources through \texttt{kubectl}; the system then exposes isolated decoy endpoints, activates them on connection, and delivers timestamped alerts and session evidence.
+SOC users inspect filtered events and IOCs in Log Analytics and metrics in a read-only dashboard backed by Prometheus.
+Researchers replay labelled workloads to compare static and scale-to-zero deployments. Unauthorized clients are the observed interaction source, not intended users.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabularx}{\textwidth}{>{\bfseries\color{brandnavy}}p{3.4cm} >{\raggedright\arraybackslash}p{5.0cm} >{\raggedright\arraybackslash}X}
+\toprule
+\rowcolor{lightbg}
+\textbf{Stakeholder} & \textbf{Primary need} & \textbf{Interface / project output} \\
+\midrule
+SME security administrator & Low-cost deception with explicit resource and network limits & Ansible deployment, \texttt{HoneyTrap} CRDs, policy and budget configuration, health metrics \\
+\midrule
+SOC analyst / incident responder & Timely, correlated evidence without reading every raw decoy log & Alert stream, session metadata, IOC search, and forensic export from Log Analytics \\
+\midrule
+Course evaluator / security researcher & Reproducible comparison of serverless and static honeypots & Load generator, versioned manifests, raw KPI traces, experiment scripts, and final report \\
+\bottomrule
+\end{tabularx}
+\caption{Intended users and the way each stakeholder interacts with the software.}
+\end{table}
+
+The prototype will run only in an isolated, authorised test environment with source-IP allowlists for generated attacks and default-deny decoy egress.
+It will not be exposed as an open proxy or co-located with production workloads.
 
 \vspace{6pt}
 
@@ -73,46 +110,75 @@ The core objective is to eliminate the idle memory waste, static attack surface,
 \section*{\color{brandnavy} 2. Technical Architecture \& System Topography}
 
 \subsection*{\color{accentteal} 2.1 Edge--Cloud Continuum Architecture}
-To model realistic SME operations without exceeding student budget constraints, the architecture splits responsibilities across three layers. An Ubuntu 4~vCPU / 8~GB RAM VPS serves as the primary \textbf{Edge Node} (matching the \textit{Exoscale Large} node profile in the course testbed), while \textbf{Azure for Students} supplies the elastic \textbf{Cloud Layer}.
+To model realistic SME operations without exceeding student budget constraints, the architecture splits responsibilities across three layers.
+An Ubuntu 4~vCPU / 8~GB RAM VPS serves as the primary \textbf{Edge Node} (matching the \textit{Exoscale Large} node profile in the course testbed), while \textbf{Azure for Students} supplies the elastic \textbf{Cloud Layer}.
 
-\begin{table}[h!]
+\begin{figure}[htbp]
 \centering
-\small
-\begin{tabularx}{\textwidth}{>{\bfseries\color{brandnavy}}p{2.9cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
-\toprule
-\rowcolor{lightbg}
-\textbf{Architectural Layer} & \textbf{Key Components} & \textbf{Primary Responsibilities} \\
-\midrule
-Edge Layer\newline (Ubuntu VPS,\newline 4 vCPU / 8 GB RAM) &
-\texttt{k3s} (\texttt{--disable traefik}), gVisor (\texttt{runsc}) decoy pods (SSH, HTTP, Redis), Tetragon eBPF agent, Fluent Bit, NATS JetStream &
-Host on-demand traps close to enterprise ingress; capture network/cgroup/lifecycle eBPF telemetry; buffer and filter logs locally in $<30$~MB broker RAM. \\
-\midrule
-Control Plane\newline (In-Cluster K8s API) &
-\texttt{HoneyTrap} CRDs, Honey-Controller (Go), Canary Router, KEDA 2.21 (\texttt{min=0, max=4}) &
-Watch reconnaissance probes and NATS JetStream subjects; scale decoy/tar-pit deployments from $0$ to $4$ replicas; enforce deny-egress \texttt{NetworkPolicies}. \\
-\midrule
-Cloud Layer\newline (Azure for Students,\newline \$100 Credit + Free Tiers) &
-Azure Container Apps, Azure Functions (Flex Consumption), Cosmos DB (NoSQL + DiskANN Vector), Log Analytics, Event Grid, ACR &
-Absorb \textit{Poison Swamp} burst overflow; run async IOC/STIX enrichment; store threat embeddings without hosting Qdrant/Milvus locally; retain filtered SIEM alerts. \\
-\bottomrule
-\end{tabularx}
-\caption{Three-layer Edge--Cloud Continuum topology for Serverless Swamp v3.0.}
-\end{table}
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\scriptsize,
+    component/.style={draw=darkgray, rounded corners=2pt, align=center, fill=white, inner sep=5pt, line width=0.6pt},
+    serverless/.style={component, draw=accentteal, dashed, line width=0.9pt},
+    cloud/.style={component, draw=primaryblue, fill=lightbg},
+    flow/.style={-{Latex[length=2.2mm]}, thick, draw=primaryblue},
+    controlflow/.style={-{Latex[length=2.2mm]}, thick, draw=accentteal, dashed},
+    zone/.style={draw=rulecolor, rounded corners=5pt, inner sep=8pt, line width=0.8pt}
+]
+\node[component] (client) at (0,3.0) {Authorised test client\\/external interaction\\SSH \textbar{} Redis \textbar{} HTTP};
+\node[component, text width=3.4cm] (proxy) at (4.0,3.0) {\textbf{Go wake-on-connect proxy}\\accept TCP; hold bytes/banner\\wake event + waiting metric};
+\node[serverless, text width=3.6cm] (decoy) at (9.1,3.0) {\textbf{Ephemeral decoys (0--9)}\\Cowrie SSH \textbar{} Redis \textbar{} HTTP\\gVisor + default-deny egress};
+\node[component, text width=3.4cm] (controller) at (4.0,0.7) {\textbf{Honey-Controller}\\\texttt{HoneyTrap} CRDs; readiness\\lifecycle and NetworkPolicies};
+\node[component, text width=3.6cm] (keda) at (9.1,0.7) {\textbf{KEDA 2.21 + Prometheus}\\waiting connections / queue lag\\scale $0 \leftrightarrow 1 \leftrightarrow 9$};
+\node[component, text width=3.4cm] (nats) at (4.0,-1.7) {\textbf{NATS JetStream}\\wake, lifecycle and alert events\\durable tar-pit work queue};
+\node[component, text width=3.6cm] (telemetry) at (9.1,-1.7) {\textbf{Fluent Bit + Tetragon}\\application/proxy log collection\\host-boundary security events};
+\node[cloud, text width=4.1cm] (azure) at (14.5,0.7) {\textbf{Azure for Students}\\Event Grid $\rightarrow$ Functions /\\Container Apps enrichment\\Cosmos DB: IOCs + vectors\\Log Analytics: filtered alerts\\ACR: versioned container images};
+\node[serverless, text width=3.4cm] (poison) at (4.0,-3.5) {\textbf{Poison Swamp workers (0--9)}\\stateless tar-pit / mitigation jobs};
+\begin{pgfonlayer}{background}
+    \node[zone, fit=(proxy)(decoy)(controller)(keda)(nats)(telemetry)(poison), label={[brandnavy, font=\small\bfseries]above:Edge VPS: Ubuntu 24.04 + k3s}] (edge) {};
+    \node[zone, fit=(azure), label={[primaryblue, font=\small\bfseries]above:Cloud layer}] (cloudzone) {};
+\end{pgfonlayer}
+\draw[flow] (client) -- node[above]{1 connect} (proxy);
+\draw[controlflow] (proxy) -- node[right, align=center]{2 wake\\/waiting} (controller);
+\draw[controlflow] (proxy) to[out=25,in=155] node[above]{2 metrics} (keda);
+\draw[controlflow] (keda) -- node[right]{3 scale} (decoy);
+\draw[controlflow] (controller) to[out=25,in=205] node[below]{4 desired state / ready} (decoy);
+\draw[flow] (proxy) -- node[above]{5 splice when ready} (decoy);
+\draw[flow] (proxy) -- node[left]{2 event} (nats);
+\draw[flow] (nats) -- node[left]{work} (poison);
+\draw[flow] (decoy) -- node[right]{6 logs} (telemetry);
+\draw[flow] (nats) -- node[below]{alerts} (telemetry);
+\draw[flow] (telemetry) -- node[above]{7 filtered events} (azure);
+\end{tikzpicture}}
+\caption{Serverless Swamp application architecture. Solid blue arrows carry interactions/events; dashed teal arrows carry scaling and lifecycle control. Only dashed components scale to zero.}
+\label{fig:architecture}
+\end{figure}
 
-\textbf{Event Flow:} When an unauthorized probe hits the Edge ingress or an unused TCP port, the \textbf{Honey-Controller} (or reverse proxy for HTTP) publishes a trigger event to \textbf{NATS JetStream}. \textbf{KEDA 2.21} detects pending queue depth/rate and scales the corresponding decoy or Go tar-pit worker from $0$ to $1$ (capped at \texttt{maxReplicaCount: 4} to prevent VPS memory exhaustion). Each decoy executes under \textbf{gVisor (\texttt{runsc})} with strict deny-egress \texttt{NetworkPolicies}. \textbf{Tetragon} captures tamper-proof kernel telemetry, while \textbf{Fluent Bit} filters out noise and forwards structured alerts either locally to \textbf{Prometheus} (short 3--7 day retention) or across the continuum to \textbf{Azure Event Grid} / \textbf{Log Analytics} (capped to stay under the 5~GB/month free Analytics Logs tier). High-severity artifacts trigger \textbf{Azure Functions} or overflow to \textbf{Azure Container Apps}, with IOC embeddings persisted in \textbf{Azure Cosmos DB for NoSQL}.
+\textbf{Architecture description (Figure~\ref{fig:architecture}).}
+\begin{enumerate}
+    \item The always-on Go listener accepts a raw TCP connection immediately; for SSH it withholds the server banner, and for client-first protocols it buffers bounded initial bytes.
+    \item It publishes a wake/lifecycle event to JetStream and exposes \texttt{waiting\_connections} to Prometheus. KEDA uses the Prometheus scaler for connection-held decoys and the JetStream lag scaler for stateless Poison Swamp consumers.
+    \item KEDA scales the selected workload from zero, capped at nine replicas.
+    \item Honey-Controller reconciles the \texttt{HoneyTrap} CRD, runtime class, resource limits, and default-deny NetworkPolicy, then exposes readiness.
+    \item The proxy splices the held stream to a ready decoy; on timeout it closes cleanly or routes to a tarpit according to policy. The KEDA HTTP Add-on is optional for HTTP-only deployments and is not relied upon for raw TCP.
+    \item Fluent Bit collects proxy/decoy logs and forwards structured events through JetStream; Tetragon supplies only the host-visible events supported under the selected runtime.
+    \item Filtered alerts cross to Azure Event Grid, where Functions or Container Apps perform stateless enrichment, Cosmos DB stores IOCs/embeddings, and Log Analytics supports investigation. Prometheus retains local KPI data for 3--7 days.
+    This wake-and-hold path avoids the first-packet deadlock of scaling solely from logs emitted by an already running decoy. Cold-response timing remains fingerprintable, so Experiment~2 compares cold and warm scanner responses directly.
+\end{enumerate}
 
 \subsection*{\color{accentteal} 2.2 Control Plane, Infrastructure-as-Code \& Security Gates}
-\begin{itemize}
-    \item \textbf{Honey-Controller \& Lifecycle Manager:} A lightweight Go operator (\texttt{controller-runtime}) reconciling \texttt{HoneyTrap} CRDs across five stages: (i) sandbox initialization via \texttt{RuntimeClass: runsc}; (ii) dynamic banner mutation and synthetic process-tree injection; (iii) heartbeat tracking; (iv) graceful teardown with forensic metadata export; and (v) namespace/ephemeral volume cleanup.
-    \item \textbf{IaC Provisioning \& Shift-Left Validation:} \textbf{Ansible} (agentless over SSH) is the primary provisioning tool for the pre-existing Ubuntu VPS—configuring firewall rules (explicitly blocking public exposure of \texttt{k3s} Flannel UDP port \texttt{8472}), installing \texttt{k3s}, gVisor, and NATS. \textbf{Terraform} (BSL 1.1) or \textbf{OpenTofu} (MPL 2.0, CNCF Sandbox drop-in alternative with native state encryption) is reserved strictly for Azure cloud resources. \textbf{Checkov} (Apache 2.0) runs in CI to scan Kubernetes manifests, Helm charts, Dockerfiles, Ansible playbooks, and Terraform/OpenTofu files for misconfigurations before deployment.
-\end{itemize}
+A small Go wake-on-connect proxy owns the exposed decoy ports, applies per-client connection/buffer limits, publishes connection IDs, and exposes waiting-connection metrics. Pre-pulled images and a bounded readiness timeout limit cold-start delay; the proxy never forwards to production services.
+
+The Honey-Controller (a Go \texttt{controller-runtime} operator) reconciles \texttt{HoneyTrap} CRDs for sandbox creation, banner/profile configuration, heartbeat, forensic metadata export, and namespace/ephemeral-volume cleanup. Synthetic process-tree personalisation is deferred unless the core gates pass.
+
+Ansible provisions the pre-existing Ubuntu VPS, pins compatible \texttt{k3s}/KEDA versions, configures the firewall (including external UDP \texttt{8472} restrictions), and installs gVisor/NATS. OpenTofu is optional for Azure. Checkov scans Kubernetes, Dockerfile, Ansible, and OpenTofu files in CI; Docker Buildx builds images locally and pushes digest-pinned versions to ACR~\cite{checkov}.
 
 \subsection*{\color{accentteal} 2.3 Ephemeral Sandboxing \& eBPF Visibility Boundaries}
-\begin{enumerate}
-    \item \textbf{Why gVisor (\texttt{runsc}) over Kata Containers:} Kata Containers requires hardware virtualization (\texttt{KVM} / Intel VT-x / AMD-V), which is frequently unavailable without nested virtualization on standard VPS hypervisors, and incurs $150$--$300$~ms guest-kernel boot overhead. \textbf{gVisor} in default \textit{Systrap} mode operates purely in userspace without KVM, starts in milliseconds, and integrates directly into \texttt{k3s} via a \texttt{RuntimeClass}.
-    \item \textbf{Documented eBPF Visibility Boundary:} eBPF programs execute inside and observe only the kernel into which they are loaded. On standard shared-kernel containers, host-side \textbf{Tetragon} ($<1\%$ CPU overhead vs.\ Falco's $5$--$10\%$ userspace parsing) inspects every syscall directly. Across \textbf{gVisor} sandboxes, host-side eBPF reliably captures tamper-proof \textit{per-netns network flows, cgroup accounting, block I/O, and sandbox lifecycle events}, whereas tracing internal guest syscalls requires instrumentation inside the sandbox sentry/guest layer. Both layers are explicitly evaluated in Section~6.
-    \item \textbf{Network Containment \& Supply Chain:} Default-deny Kubernetes \texttt{NetworkPolicies} restrict decoy egress solely to Fluent Bit/NATS and block all lateral access to internal workloads. Images are signed with \texttt{cosign} and accompanied by Syft SBOMs; lightweight \textbf{Kyverno} admission rules remain optional depending on idle RAM headroom.
-\end{enumerate}
+Kata requires hardware virtualisation, commonly unavailable on a standard VPS. The primary profile therefore uses gVisor \texttt{runsc} in Systrap mode through a \texttt{RuntimeClass}, avoiding a KVM dependency~\cite{gvisor}. Actual startup and memory costs will be measured directly.
+
+Host eBPF observes the host kernel, not gVisor's userspace kernel. Tetragon can directly trace supported syscalls in a hardened-\texttt{runc} comparison profile, but it must not be credited with internal decoy syscall visibility under \texttt{runsc}. The gVisor profile therefore relies on proxy/application logs and only those host events demonstrated by the Experiment~2 compatibility check; no ``tamper-proof'' claim is made~\cite{tetragon}.
+
+Default-deny NetworkPolicies block Internet and lateral egress; only required telemetry endpoints are allowed. Read-only root filesystems, dropped capabilities, seccomp where compatible, non-root users, resource quotas, and ephemeral volumes provide defence in depth. A zero-result in the defined test suite is evidence only for those tests, not proof against all escapes.
 
 \vspace{6pt}
 
@@ -122,62 +188,64 @@ Absorb \textit{Poison Swamp} burst overflow; run async IOC/STIX enrichment; stor
 \section*{\color{brandnavy} 3. Software Stack \& Justification (With Alternatives)}
 
 \subsection*{\color{accentteal} 3.1 Scale-to-Zero Platform Selection}
-To achieve true $0 \to 1 \to N$ scaling ($<5$ replicas) with the lowest RAM footprint on a single 8~GB VPS, full FaaS control planes layered atop Kubernetes are deliberately excluded:
+To achieve $0 \to 1 \to N$ scaling ($N\leq9$) without another FaaS control plane, the primary design runs KEDA-scaled Deployments directly on \texttt{k3s}~\cite{k3s,keda}.
+Selection rests on protocol fit and required features; Experiment~1 measures RAM directly, not from vendor benchmarks.
 
-\begin{table}[h!]
+\begin{table}[htbp]
 \centering
 \small
 \begin{tabularx}{\textwidth}{>{\bfseries\color{brandnavy}}p{3.0cm} >{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}X >{\bfseries\arraybackslash}p{2.1cm}}
 \toprule
 \rowcolor{lightbg}
-\textbf{Candidate} & \textbf{Scale-to-Zero} & \textbf{RAM Footprint \& Architectural Evidence} & \textbf{Decision} \\
+\textbf{Candidate} & \textbf{Scale-to-Zero} & \textbf{Architectural Fit} & \textbf{Decision} \\
 \midrule
-\texttt{k3s} + KEDA 2.21 & Yes ($0 \to 4$, 70+ scalers) & \texttt{k3s} baseline is 512~MB RAM / 1~CPU minimum. No sidecar injected into decoys, preserving $<64$~MB/pod target. Supports NATS, Prometheus, cron, and TCP/event triggers. & \color{accentteal} Primary \\
+\texttt{k3s} + KEDA 2.21 & Yes ($0 \to 9$) & Prometheus waiting-connection and JetStream lag scalers; no per-decoy sidecar; supports custom CRDs and raw TCP through the Go proxy. & \color{accentteal} Primary \\
 \midrule
-\texttt{k3s} 1.37 Native HPA & Yes (beta, custom/external metrics) & Lowest control-plane RAM if scaling only on 1--2 Prometheus metrics via \texttt{prometheus-adapter}. Cannot share \texttt{external.metrics.k8s.io} with KEDA. & Alternative (leanest) \\
+Native HPA + metrics adapter & External/custom metrics & Possible fallback for the Prometheus path, but lacks KEDA's direct JetStream integration and requires separate adapter configuration. & Alternative \\
 \midrule
-Knative Serving + Kourier & Yes (HTTP/gRPC/WS) & Recommends 6~vCPU / 6~GB RAM single-node; injects a \texttt{queue-proxy} sidecar ($\sim$100m~CPU / 100~MiB~RAM per pod), busting the $<64$~MB decoy KPI; poor fit for raw SSH/Redis TCP traps. & Rejected \\
+Knative Serving + Kourier & Yes, request-driven & Activator buffering suits supported HTTP protocols, but queue-proxy sidecars and an additional control plane are a poor fit for raw SSH/Redis TCP and the memory target. & Rejected \\
 \midrule
-OpenFaaS CE & No (min replicas $= 1$) & Scale-to-zero is Pro-only (\$1,250/mo Standard). Caps at 15 functions / 5 replicas, global RPS scaling only, and 10-item in-memory async queue (no NATS JetStream). 60-day commercial limit. & Rejected \\
-\midrule
-\texttt{faasd} / Sablier & No native HPA (\texttt{faasd}) & Ultra-low non-K8s footprint, but discards \texttt{HoneyTrap} CRDs, \texttt{NetworkPolicy} automation, and SME Kubernetes cluster realism. & Fallback only \\
+OpenFaaS CE / \texttt{faasd} / Sablier & Edition/runtime dependent & Licensing, scale-to-zero, horizontal-scaling, or CRD/NetworkPolicy limitations prevent a single consistent choice for all required decoys. & Rejected / fallback \\
 \bottomrule
 \end{tabularx}
-\caption{Comparison of scale-to-zero platforms for the 4~vCPU / 8~GB RAM Edge VPS.}
+\caption{Scale-to-zero platform selection for the single Edge VPS.}
 \end{table}
 
-\textbf{Message Broker Justification (NATS JetStream vs.\ Apache Kafka):} Earlier project drafts mixed Kafka (\texttt{.tex}) and NATS (\texttt{.pptx}). Apache Kafka in KRaft mode incurs substantial JVM memory overhead incompatible with an 8~GB node co-hosting Kubernetes, sandboxes, and observability. \textbf{NATS JetStream} runs in $<30$~MB RAM with sub-millisecond pub/sub latency ($P_{99} < 180\text{ }\mu\text{s}$ to $<0.5$~ms in benchmarks), providing durable streams and direct KEDA scaler integration.
-
-\textbf{Object Storage Update (Replacing MinIO):} Community MinIO Docker/Quay binary releases halted in October 2025, and the open-source repository was archived on April 25, 2026. For optional local S3-compatible forensic storage, \textbf{SeaweedFS} (includes admin UI) or \textbf{Garage} (single static binary) replaces MinIO—though cloud-side retention primarily uses Azure Storage/Cosmos DB.
+\textbf{Broker choice:} NATS JetStream supplies durable work queues, acknowledgements/replay, and a KEDA lag signal without Kafka's JVM/broker operational footprint~\cite{nats}.
+Streams use file storage, bounded retention, and memory limits; actual broker RAM and latency are measured under the experiment workload.
+Local evidence is stored as compressed files on a bounded host volume, so no local S3 or vector-database service is required.
 
 \subsection*{\color{accentteal} 3.2 Consolidated v3.0 Software Stack}
-\begin{table}[h!]
+\begin{table}[htbp]
 \centering
 \small
-\begin{tabularx}{\textwidth}{>{\bfseries\color{brandnavy}}p{3.0cm} >{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}X}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{brandnavy}}p{2.7cm} >{\raggedright\arraybackslash}p{4.4cm} >{\raggedright\arraybackslash}p{2.8cm} >{\raggedright\arraybackslash}X}
 \toprule
 \rowcolor{lightbg}
-\textbf{Layer} & \textbf{Primary Selection} & \textbf{Viable Alternative} & \textbf{Role \& Constraints} \\
+\textbf{Layer} & \textbf{Primary Selection} & \textbf{Viable Alternative} & \textbf{Implementation Role / Constraint} \\
 \midrule
-Edge Orchestration & \texttt{k3s} (\texttt{--disable traefik}) & Docker Compose + \texttt{faasd} & Lean K8s control plane; 512~MB min RAM \\
-Autoscaler & KEDA 2.21 (\texttt{min=0, max=4}) & \texttt{k3s} 1.37 Native HPA & Event-driven scale-to-zero; optional HTTP Add-on \\
-Operators & Go, \texttt{controller-runtime} & Kubebuilder v4 & \texttt{HoneyTrap} CRD reconciliation \\
-Sandbox Runtime & gVisor (\texttt{runsc}, Systrap) & WasmEdge (edge functions) & KVM-free isolation; low boot latency \\
-eBPF Telemetry & Tetragon (host-side) & \texttt{cilium/ebpf-go} custom & $<1\%$ overhead vs.\ Falco's $5$--$10\%$ \\
-Message Bus & NATS JetStream & Redis Streams & $<30$~MB RAM; $P_{99} < 0.5$~ms latency \\
-Log Forwarder & Fluent Bit & Vector & Sidecar/DaemonSet filtering to Azure \\
-Local Metrics & Prometheus (3--7d retention) & VictoriaMetrics & Capped scrape/storage to avoid OOM \\
-Local S3 (Optional) & SeaweedFS / Garage & Chainguard MinIO image & Replaces archived OSS MinIO (Apr 2026) \\
-IaC \& Security & Ansible + Checkov & OpenTofu / Terraform & Reproducible SSH setup + shift-left scans \\
-Cloud Burst / FaaS & Azure Container Apps & Azure Functions (Flex) & 180k vCPU-s, 360k GiB-s, 2M req/mo free \\
-Cloud Vector / DB & Azure Cosmos DB (NoSQL) & Self-hosted Qdrant & 1,000 RU/s, 25~GB free; DiskANN vectors \\
-Cloud SIEM Sink & Azure Log Analytics & OpenSearch (external) & 5~GB/mo free Analytics Logs ingestion \\
+Host \& image build & Ubuntu 24.04 KVM VPS; Docker Buildx + ACR & GHCR for development & \texttt{containerd} runtime; pre-pulled, digest-pinned images \\
+Edge orchestration & \texttt{k3s} (KEDA-compatible pinned release) & Docker Compose only for unit tests & \texttt{--disable traefik}; Flannel and NetworkPolicy; no cloud K8s cluster \\
+Autoscaling & KEDA 2.21 (\texttt{min=0, max=9}) & Native HPA + metrics adapter & Prometheus for held connections; JetStream lag for queued workers \\
+Custom control/data plane & Go + \texttt{controller-runtime}; Go TCP proxy & Kubebuilder scaffolding & CRD reconciliation, request holding, readiness, limits, and recycling \\
+Decoy applications & Cowrie SSH, Redis-honeypot, lightweight HTTP & PostgreSQL after core gates & One service per Deployment; bounded sessions and ephemeral state \\
+Sandbox runtime & gVisor \texttt{runsc} (Systrap) & Hardened \texttt{runc} comparison & KVM-free primary profile; measure visibility/performance trade-off \\
+eBPF telemetry & Tetragon, host-side & Falco modern-eBPF & Host-visible events only under gVisor; no assumed syscall coverage \\
+Message bus & NATS JetStream, file-backed & Redis Streams & Bounded retention/acknowledgement; wake, lifecycle, and work subjects \\
+Log forwarding & Fluent Bit DaemonSet & OpenTelemetry Collector & Parse, correlation ID, filter, rate-limit, and forward; no sidecars \\
+Local metrics & Prometheus + kube-state-metrics & VictoriaMetrics & 3--7 day retention; waiting connections, pod state, resource KPIs \\
+IaC \& CI security & Ansible + Checkov; optional OpenTofu & Terraform & Reproducible provisioning and pre-deployment misconfiguration scans \\
+Cloud triggers / FaaS & Event Grid + Container Apps & Azure Functions Flex Consumption & Asynchronous stateless IOC/STIX enrichment and optional burst workers \\
+Cloud vector / DB & Cosmos DB for NoSQL (DiskANN) & Self-hosted PostgreSQL + pgvector & IOC metadata and embeddings; student free-tier eligibility checked \\
+Cloud SIEM / evidence & Log Analytics + Azure Storage & Local compressed evidence only & Filtered alerts and bounded cold evidence retention \\
 \bottomrule
 \end{tabularx}
-\caption{Serverless Swamp v3.0 stack with interchangeable alternatives for future iteration.}
+\caption{Consolidated implementation stack; alternatives are fallbacks, not components deployed together.}
 \end{table}
 
-\textit{Note on Azure Functions:} New Linux functions target \textbf{Flex Consumption} (legacy Linux Consumption retires September 30, 2028). Because Microsoft's pricing footnotes note that Flex Consumption's free grant (250k executions, 100k GB-s/mo) applies to paid pay-as-you-go subscriptions and the required Storage account is billed separately, \textbf{Azure Container Apps} is preferred for zero-cost burst workers, with Azure Functions reserved for lightweight Event Grid triggers monitored against the \$100 student credit.
+Use Azure Container Apps for containerised burst work and Functions Flex Consumption for lightweight Event Grid triggers.
+Before provisioning, verify free grants and student eligibility (including required Storage, Cosmos, and Log Analytics charges) and track all usage against the \$100 credit (not treated as zero-cost)~\cite{azure}.
+An \$80 alert is a guardrail, not a spending cap.
 
 \vspace{6pt}
 
@@ -186,40 +254,28 @@ Cloud SIEM Sink & Azure Log Analytics & OpenSearch (external) & 5~GB/mo free Ana
 % ------------------------------------------------------------------
 \section*{\color{brandnavy} 4. Implementation Plan \& 12-Week Roadmap}
 
-\begin{table}[h!]
+\begin{table}[htbp]
 \centering
 \small
-\begin{tabularx}{\textwidth}{>{\bfseries\color{brandnavy}}c >{\raggedright\arraybackslash}p{2.9cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{4.0cm}}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{brandnavy}}c >{\raggedright\arraybackslash}p{2.7cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{4.0cm}}
 \toprule
 \rowcolor{lightbg}
 \textbf{Weeks} & \textbf{Phase} & \textbf{Core Deliverables} & \textbf{Milestone Gate Criteria} \\
 \midrule
-1--2 & Edge Foundation &
-Ansible playbook for Ubuntu VPS, firewall lockdown (block UDP \texttt{8472}), \texttt{k3s} (\texttt{--disable traefik}), NATS JetStream, KEDA 2.21, Checkov CI workflow. &
-Idle baseline verified via \texttt{kubectl top pods -A}; Checkov passes cleanly. \\
+1--2 & Edge Foundation & Ansible for Ubuntu/firewall, pinned \texttt{k3s}, NATS, KEDA, Prometheus and Checkov CI; verify KVM/BTF and Azure eligibility. & Healthy idle baseline from host/cgroup measurements; all components resource-limited; CI checks pass. \\
 \midrule
-3--4 & Control Plane &
-Implement \texttt{HoneyTrap} CRDs, Honey-Controller (Go), NATS publisher/consumer wiring, and KEDA \texttt{ScaledObject} (\texttt{min=0, max=4}). &
-Reconcile latency $<200$~ms; reliable $0 \to 1 \to 0$ scaling. \\
+3--4 & Control \& Holding Path & \texttt{HoneyTrap} CRDs, Go controller, TCP wake-on-connect proxy, connection IDs, waiting metric, JetStream work queue, and KEDA ScaledObjects. & Unit/integration tests pass; first SSH/Redis bytes survive $0\to1$; reliable $1\to0$ after cooldown. \\
 \midrule
-5--6 & Sandboxing \& eBPF &
-Configure gVisor (\texttt{runsc}) \texttt{RuntimeClass}, deny-egress \texttt{NetworkPolicies}, Tetragon probes, Fluent Bit filtering, decoy images (Cowrie SSH, Redis, HTTP). &
-Decoy spin-up $<1.2$~s; zero outbound egress confirmed. \\
+5--6 & Sandboxing \& Telemetry & gVisor RuntimeClass, default-deny policies, Tetragon compatibility probes, Fluent Bit filtering, Cowrie/Redis/HTTP images. & Spin-up target evaluated; all defined egress attempts blocked; event correlation works without decoy-local agents. \\
 \midrule
-7--8 & Azure Continuum &
-Provision Azure Container Apps, Cosmos DB (free tier + DiskANN vector index), Event Grid, Log Analytics (\$80 budget alert set), and ACR. &
-End-to-end Edge alert $\to$ Azure ingestion verified under 5~GB/mo projection. \\
+7--8 & Azure Continuum & ACR, Event Grid, Container Apps/Functions enrichment, Cosmos DB indexes, Log Analytics/Storage retention, and cost export. & Labelled test event reaches cloud storage with trace ID; projected ingestion and cost remain within budget. \\
 \midrule
-9--10 & Anti-Fingerprinting &
-Dynamic banner mutation, synthetic process-tree injection, scheduled recycle (\texttt{cooldownPeriod: 30--60 s}), and \texttt{nmap}/\texttt{ssh-audit} suite. &
-Banner variance $>80\%$; Shannon entropy $H > 3.5$~bits. \\
+9--10 & Hardening \& Rotation & Timeouts/backpressure, banner profiles, scheduled recycle, \texttt{nmap}/\texttt{ssh-audit} checks, failure and overload tests. & At least 8 distinct banners over 10 recycles; no unbounded queues/connections; cold/warm timing recorded. \\
 \midrule
-11--12 & Validation \& Report &
-Execute Experiments 1 \& 2 (Section~6), record RAPL availability for energy modeling, statistical analysis, reproducibility package, final report. &
-All KPIs reported with median, IQR, and 95\% CI. \\
+11--12 & Validation \& Report & Run both experiments, archive raw traces/scripts/manifests, test RAPL availability, and document limitations/reproduction steps. & Every KPI has source data and denominator; median/IQR and bootstrap 95\% CI reported where applicable. \\
 \bottomrule
 \end{tabularx}
-\caption{12-week agile implementation schedule and milestone gates.}
+\caption{Twelve-week implementation schedule with measurable milestone gates.}
 \end{table}
 
 \vspace{6pt}
@@ -229,33 +285,34 @@ All KPIs reported with median, IQR, and 95\% CI. \\
 % ------------------------------------------------------------------
 \section*{\color{brandnavy} 5. Application KPIs \& Measurement Methodology}
 
-\begin{table}[h!]
+\begin{table}[htbp]
 \centering
-\small
-\begin{tabularx}{\textwidth}{>{\bfseries\color{brandnavy}}p{2.6cm} >{\raggedright\arraybackslash}p{3.4cm} >{\centering\arraybackslash}p{2.2cm} >{\raggedright\arraybackslash}X}
+\footnotesize
+\begin{tabularx}{\textwidth}{>{\bfseries\color{brandnavy}}p{2.1cm} >{\raggedright\arraybackslash}p{3.2cm} >{\centering\arraybackslash}p{2.2cm} >{\raggedright\arraybackslash}X}
 \toprule
 \rowcolor{lightbg}
-\textbf{KPI Category} & \textbf{Metric Name} & \textbf{Target} & \textbf{Definition \& Measurement Method} \\
+\textbf{Category} & \textbf{KPI} & \textbf{Target} & \textbf{Operational Definition \& Data Source} \\
 \midrule
-Latency & Pod Spin-up Latency ($p_{95}$) & $< 1.2$~s & CR/NATS trigger to pod \texttt{Ready} state (Kube-State-Metrics). \\
-Latency & Mean Time to Detect (MTTD) & $< 150$~ms & First malicious TCP SYN to Edge alert (trace ID correlation). \\
-Latency & Edge $\to$ Cloud Ingestion ($p_{99}$) & $< 1.5$~s & Tetragon/Fluent Bit event to Azure Log Analytics availability. \\
-\midrule
-Cold-Start & Cold-Start Ratio (Retention) & $< 15\%$ at $10$~s & Share of invocations hitting cold start under tuned KEDA \texttt{cooldownPeriod} (baseline ref.: $63.0\%$ at $0$~s, $12.3\%$ at $10$~s, $1.0\%$ at $60$~s). \\
-\midrule
-Makespan & Session Dwell-Time Capture & $> 120$~s & Total interactive session duration before teardown. \\
-Makespan & Automated Recleaning Time & $< 2.0$~s & Teardown of compromised pod to clean redeployment. \\
-\midrule
-Scalability & Max Replica Discipline & $0$--$4$ pods & Hard cap via KEDA \texttt{maxReplicaCount: 4} protecting 8~GB RAM. \\
-Containment & Breakout Prevention Rate & $100\%$ & Zero host escapes or unauthorized egress (\texttt{NetworkPolicy} + \texttt{runsc}). \\
-Anti-Fingerprint & Banner Entropy ($H$) & $> 3.5$~bits & Shannon entropy of banner hashes across 10 recycles. \\
-\midrule
-Resource / Energy & Idle CPU / Decoy Memory & $< 3.5\%$ CPU\newline $< 64$~MB/pod & 10~s Prometheus scrape. Energy estimated via CPU utilization + regional gCO$_2$/kWh if VPS blocks \texttt{/sys/class/powercap/}. \\
-Cloud Cost & Azure Credit Burn Rate & $< \$80$/12~mo & Tracked in Azure Cost Management (budget alert at \$80). \\
+Latency & Cold activation ($p_{95}$) & $<1.2$~s & Proxy wake timestamp to pod \texttt{Ready}; proxy trace + Kubernetes API/kube-state-metrics, pre-pulled image. \\
+Reliability & Held-connection success & $\geq95\%$ & Cold connections completing protocol handshake within 5~s / all valid attempts; proxy and client traces. \\
+Detection & Local alert latency ($p_{95}$) & $<150$~ms & Proxy accept to structured alert acknowledged by JetStream; shared connection ID and synchronised timestamps. \\
+Cloud & Event Grid handoff ($p_{95}$) & $<2$~s & Edge event creation to Event Grid 2xx acknowledgement. Log Analytics query delay is reported separately. \\
+Scalability & Nine-replica efficiency & $\geq30\%$ & $E_9=100(T_9/T_1-1)/8$, where $T_r$ is sustained successful interactions/s at $r$ replicas; replica cap also logged. \\
+Resource & Warm decoy working set & $<64$~MB/pod & Per-decoy cgroup \texttt{memory.current}, sampled every 10~s during stable interaction; report runtime overhead separately. \\
+Resource & Total idle memory saving & $\geq20\%$ & $100(M_{static}-M_{serverless})/M_{static}$ for full framework cgroups after 10~min idle; node \texttt{MemAvailable} also reported. \\
+Telemetry & Event delivery & $\geq99.9\%$ & Unique expected connection/event IDs stored within 60~s / IDs emitted; reconcile client, JetStream, and cloud counts. \\
+Makespan & Controlled session capture & $\geq120$~s & First to last application message in a defined interactive scenario; connection timeout alone does not count. \\
+Lifecycle & Recleaning ($p_{95}$) & $<2$~s & Compromised-pod deletion acknowledgement to replacement \texttt{Ready}; controller and Kubernetes timestamps. \\
+Containment & Defined escape/egress tests & 0 successes & Successful Internet, metadata, lateral-service, and host-access attempts / all attempts; report numerator and $N$. \\
+Anti-fingerprint & Banner diversity & $\geq8/10$ & Distinct normalised SSH/HTTP/Redis banners over 10 recycles; cold/warm scanner timing reported, no entropy claim. \\
+Cost & Azure spend; cost per 1,000 sessions & $<\$80$; report & Cost Management export; $C_{1000}=1000(C_{VPS}+C_{Azure})/N_{completed}$ using prorated test-period costs. \\
 \bottomrule
 \end{tabularx}
-\caption{Quantitative KPIs for Serverless Swamp v3.0 aligned with course evaluation pillars.}
+\caption{Application KPIs. Targets are hypotheses to test, not measured results; all rates include their denominators.}
 \end{table}
+
+Cold-start ratio is recorded as a dependent variable per cooldown setting with no preset target, alongside memory, CPU-seconds/hour, and throughput.
+If \texttt{/sys/class/powercap/} exposes RAPL, Scaphandre measures idle watts and joules/session; otherwise, the report gives only CPU/resource proxies and makes no carbon-to-energy claim.
 
 \vspace{6pt}
 
@@ -264,23 +321,32 @@ Cloud Cost & Azure Credit Burn Rate & $< \$80$/12~mo & Tracked in Azure Cost Man
 % ------------------------------------------------------------------
 \section*{\color{brandnavy} 6. Experimental Validation Plan}
 
-Because the testbed is a single 4~vCPU / 8~GB RAM Ubuntu VPS rather than two multi-node clusters, validation runs sequentially in isolated namespaces/phases against a \textbf{static honeypot baseline} (continuously running Cowrie SSH, Redis-honeypot, and HTTP decoy containers).
+Both experiments use the same VPS, image digests, protocol scripts, resource requests, and telemetry.
+The \textbf{static baseline} keeps one replica of each decoy running beside the same baseline infrastructure; the serverless configuration adds the holding proxy/KEDA and has zero idle decoys.
+Configurations run sequentially after a settling period, never concurrently.
+Each run synchronises host clocks, uses raw monotonic local timestamps, and records version, workload seed, and configuration hash.
 
-\subsection*{\color{accentteal} 6.1 Experiment 1: Scale-to-Zero Latency, Retention Trade-Off \& RAM Footprint}
-\begin{itemize}
-    \item \textbf{Objective:} Quantify the RAM savings, cold-start behavior, and energy/cost efficiency of \texttt{k3s} + KEDA + NATS JetStream versus always-on static decoys on constrained hardware.
-    \item \textbf{Workload (Go Load Generator):} (a) \textit{Port sweep}: 500--1,000 SYN/s across unused ports; (b) \textit{Burst probe}: concurrent SSH/HTTP bursts triggering scaling from $0 \to 4$ replicas; (c) \textit{Low-and-slow}: 1 connection every 10~s for 1~hour.
-    \item \textbf{Cooldown Sweep:} Compare KEDA \texttt{cooldownPeriod} values of $0$~s, $10$~s, $30$~s, and $60$~s (with \texttt{pollingInterval: 10--15 s}) against the published November 2026 retention benchmark ($63.0\%$ cold starts at $0$~s, $12.3\%$ at $10$~s, $1.0\%$ at $60$~s) to identify the optimal RAM-vs.-latency knee point.
-    \item \textbf{Energy Measurement Note:} Before running Kepler/Scaphandre, verify host exposure of Intel/AMD RAPL counters at \texttt{/sys/class/powercap/}. If the VPS hypervisor withholds RAPL, document the virtualization limitation explicitly and apply utilization-based power estimation scaled by regional carbon intensity (gCO$_2$/kWh).
-\end{itemize}
+\subsection*{\color{accentteal} 6.1 Experiment 1: Activation, Scalability, Retention \& Resource Cost}
+Independent variables are deployment model (static/serverless), KEDA \texttt{cooldownPeriod} (0/10/30/60~s, with fixed \texttt{pollingInterval} 10~s), and offered load. Dependent variables are activation/first-response latency, handshake success, cold-start ratio, throughput, scale efficiency, memory, CPU, and cost/session.
 
-\subsection*{\color{accentteal} 6.2 Experiment 2: Detection Efficacy, Containment \& eBPF Boundary}
-\begin{itemize}
-    \item \textbf{Objective:} Confirm that ephemeral \texttt{runsc} decoys match static baseline detection while verifying containment and documenting the host-side eBPF visibility boundary.
-    \item \textbf{Workload (MITRE CALDERA):} Service scanning (\texttt{nmap -sV --version-intensity 9}, \texttt{masscan}), credential brute-force (\texttt{hydra}), and lateral enumeration against decoy endpoints.
-    \item \textbf{Observability Split Check:} Compare Tetragon events captured on shared-kernel containers versus gVisor (\texttt{runsc}) sandboxes to empirically validate what host-side eBPF sees directly (netns flows, cgroup/block I/O, lifecycle) versus what remains inside the gVisor sentry boundary.
-    \item \textbf{Statistical Rigor:} Run \textbf{30 independent trials} per configuration; report median, interquartile range (IQR), and 95\% confidence intervals.
-\end{itemize}
+For each protocol, force scale-to-zero, issue a cold connection, then an identical warm connection; repeat for \textbf{30 independent activations}. Verify that initial payload/banner data is preserved and measure wake-to-Ready and connect-to-first-response separately.
+
+The Go generator performs SSH authentication attempts, Redis commands, and HTTP requests at 10, 50, and 100 offered connections/s. Run five measured minutes after a two-minute warm-up, three times per level, with KEDA capped at one, three, six, and nine replicas for the scaling comparison. Record achieved (not just offered) throughput and errors.
+
+To evaluate retention and idle overhead, replay one connection every 10~s for 15~min, three runs per cooldown value. Separately sample full-stack cgroup memory and host CPU for 30~min after 10~min idle in static and serverless modes. Select a cooldown only after checking its cold ratio, success rate, and memory trade-off together.
+
+Report median/IQR and $p_{95}/p_{99}$ for latencies, cold starts as a fraction of all attempts, $E_9$, and $C_{1000}$. Use run-level bootstrap 95\% CIs for continuous summaries and Wilson intervals for proportions; retain raw traces for audit.
+
+\subsection*{\color{accentteal} 6.2 Experiment 2: Detection, Containment, Fingerprinting \& eBPF Boundary}
+From an allowlisted client, run 30 repetitions each of \texttt{nmap -sV}, a bounded Hydra credential list, Redis command probes, HTTP path probes, and a scripted interactive session of at least 120~s. MITRE CALDERA may orchestrate supported actions, but deterministic scripts remain the reference ground truth~\cite{caldera}.
+
+Compare static and serverless configurations using the same scenario labels. Measure scenario recall, local alert latency, held-connection success, event delivery, and recleaning by joining connection IDs across client, proxy, JetStream, and cloud records; missing IDs count as failures.
+
+For containment testing, attempt Internet HTTP/DNS, link-local metadata access, RFC1918 lateral connections, and host-file/device access. Repeat each case 10 times per runtime and report successes/attempts. The test result supports only these cases and does not claim universal breakout prevention.
+
+Repeat known \texttt{execve}, file-open, and connect actions under gVisor and hardened \texttt{runc}, compare proxy/application logs with Tetragon records, and publish a visibility matrix. Also compare cold/warm \texttt{nmap} response timing and 10 banner recycles so timing fingerprints stay visible.
+
+Apply the Section~5 targets and report every failed target. No public third-party targets are scanned; overload tests are bounded to protect the VPS and provider network.
 
 \vspace{6pt}
 
@@ -289,26 +355,28 @@ Because the testbed is a single 4~vCPU / 8~GB RAM Ubuntu VPS rather than two mul
 % ------------------------------------------------------------------
 \section*{\color{brandnavy} 7. Risk Assessment \& Operational Guardrails}
 
-\begin{table}[h!]
+\begin{table}[htbp]
 \centering
 \small
-\begin{tabularx}{\textwidth}{>{\bfseries\color{brandnavy}}p{3.1cm} >{\raggedright\arraybackslash}p{4.3cm} >{\centering\arraybackslash}p{1.5cm} >{\raggedright\arraybackslash}X}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{brandnavy}}p{2.8cm} >{\raggedright\arraybackslash}p{4.1cm} >{\centering\arraybackslash}p{1.4cm} >{\raggedright\arraybackslash}X}
 \toprule
 \rowcolor{lightbg}
 \textbf{Risk} & \textbf{Description} & \textbf{Severity} & \textbf{Mitigation Strategy} \\
 \midrule
-VPS Memory Exhaustion & Co-hosting \texttt{k3s}, Prometheus, and decoys exceeds 8~GB RAM. & High & Cap KEDA \texttt{maxReplicaCount: 4}, Prometheus retention to 3--7d, cAdvisor memory cap ($\sim$256~MB), and NATS JetStream ($<30$~MB). \\
+VPS memory exhaustion & Co-hosting control plane, telemetry, held connections, and decoys exceeds 8~GB. & High & Enforce pod/container limits, replica cap 9, bounded JetStream retention, short metrics retention, and proxy connection/buffer caps. \\
 \midrule
-Azure Credit Drain & Unbounded Log Analytics ingestion or forgotten test VMs exhaust \$100 credit. & High & Set an \$80 Azure Cost Management alert; filter aggressively in Fluent Bit; keep \texttt{k3s} off AKS; deallocate (never just stop) any Azure test VMs. \\
+Proxy overload or stall & The always-on listener is a bottleneck or holds connections indefinitely during failed activation. & High & Bounded queues/bytes/deadlines, backpressure, health checks, overload tests, and clean timeout/tarpit behaviour. \\
 \midrule
-Exposed \texttt{k3s} Port & Flannel UDP port \texttt{8472} left reachable on public VPS interface. & High & Enforce Ansible firewall rules blocking external access to \texttt{8472} and validate via Checkov / \texttt{nmap}. \\
+Azure credit drain & Log ingestion, storage, or forgotten resources exceed available credit. & High & Filter/rate-limit events, lifecycle retention, daily Cost Management export, \$80 alert, and disable nonessential services; alert is not a cap. \\
 \midrule
-KEDA Thrashing & Rapid $0 \leftrightarrow 1$ oscillation under bursty probe traffic. & Medium & Tune \texttt{pollingInterval: 10--15 s} and \texttt{cooldownPeriod: 30--60 s} to balance cold-start rate against idle RAM. \\
+Unsafe public exposure & Management ports or generated attacks affect third parties. & High & Source allowlists, firewall k3s/Flannel management ports, deny decoy egress, no production co-location, and provider-approved tests only. \\
 \midrule
-eBPF Blind Spot in gVisor & Host-side Tetragon cannot read guest-internal syscalls inside \texttt{runsc}. & Medium & Use host Tetragon for netns/cgroup/lifecycle telemetry; document boundary and pair with decoy application logs. \\
+KEDA thrashing & Polling/cooldown causes oscillation or excessive cold starts. & Medium & Sweep cooldown settings in Experiment~1 and select using success, latency, and memory jointly. \\
+\midrule
+gVisor/eBPF blind spot & Host Tetragon cannot observe gVisor-internal syscalls. & Medium & Use proxy/application logs, publish the runtime visibility matrix, and use hardened \texttt{runc} only as a comparison profile. \\
 \bottomrule
 \end{tabularx}
-\caption{Updated technical, security, and FinOps risk matrix.}
+\caption{Technical, security, and cost risks with implementation-time controls.}
 \end{table}
 
 \vspace{6pt}
@@ -318,22 +386,22 @@ eBPF Blind Spot in gVisor & Host-side Tetragon cannot read guest-internal syscal
 % ------------------------------------------------------------------
 \section*{\color{brandnavy} 8. References \& AI Disclosure}
 
-\begin{enumerate}
-    \item C.~Gupta, T.~van~Ede, and A.~Continella, ``HoneyKube: Designing and Deploying a Microservices-based Web Honeypot,'' \textit{IEEE Security and Privacy Workshops (SPW)}, 2023.
-    \item Q.~Chen et~al., ``ShadowKube: Enhancing Kubernetes Security with Behavioral Monitoring and Honeypot Integration,'' \textit{Cybersecurity}, vol.~8, art.~63, 2025.
-    \item S.~Kounev et~al., ``Serverless Computing: What It Is, and What It Is Not?,'' \textit{Communications of the ACM}, vol.~66, no.~9, 2023.
-    \item S.~Gwak, T.~Doan, and S.~Jung, ``Container Instrumentation and Enforcement System for Runtime Security of Kubernetes Platform with eBPF,'' \textit{Intelligent Automation \& Soft Computing}, vol.~37, no.~2, 2023.
-    \item R.~Farahani, ``Serverless Distributed Systems: Edge-Cloud Continuum,'' University of Klagenfurt Course Lecture Slides (L02, L04, L05, L07), 2026.
-    \item CNCF, ``KEDA: Kubernetes Event-driven Autoscaling (v2.21),'' \url{https://keda.sh}, 2026.
-    \item NATS Authors, ``NATS JetStream Documentation \& Performance Benchmarks,'' \url{https://nats.io}, 2026.
-    \item gVisor Authors, ``gVisor: Application Kernel for Containers (\texttt{runsc} Systrap Mode),'' \url{https://gvisor.dev}, 2026.
-    \item Cilium Authors, ``Tetragon: eBPF-based Security Observability and Runtime Enforcement,'' \url{https://tetragon.io}, 2026.
-    \item Microsoft Azure, ``Azure for Students, Container Apps, Flex Consumption Functions \& Cosmos DB Free Tier Pricing,'' \url{https://azure.microsoft.com/free/students}, 2026.
-    \item Bridgecrew / Palo Alto Networks, ``Checkov: Policy-as-Code for Infrastructure,'' \url{https://www.checkov.io}, 2026.
-    \item MITRE, ``CALDERA: Adversary Emulation Framework,'' \url{https://caldera.mitre.org}, 2024.
-\end{enumerate}
+\begin{thebibliography}{99}
+\bibitem{honeykube} C.~Gupta, T.~van~Ede, and A.~Continella, ``HoneyKube: Designing and Deploying a Microservices-based Web Honeypot,'' \textit{IEEE Security and Privacy Workshops}, 2023, doi: \href{https://doi.org/10.1109/SPW59333.2023.00005}{10.1109/SPW59333.2023.00005}.
+\bibitem{kounev} S.~Kounev et~al., ``Serverless Computing: What It Is, and What It Is Not?,'' \textit{Communications of the ACM}, vol.~66, no.~9, 2023, doi: \href{https://doi.org/10.1145/3587249}{10.1145/3587249}.
+\bibitem{k3s} K3s Authors, ``K3s: Lightweight Kubernetes---Installation and Networking Requirements,'' \url{https://docs.k3s.io/}, accessed December 2026.
+\bibitem{keda} CNCF, ``KEDA 2.21: Kubernetes Event-Driven Autoscaling and Scalers,'' \url{https://keda.sh/docs/2.21/}, 2026.
+\bibitem{nats} NATS Authors, ``NATS JetStream Documentation,'' \url{https://docs.nats.io/nats-concepts/jetstream}, accessed December 2026.
+\bibitem{gvisor} gVisor Authors, ``gVisor Architecture and Runtime Integration,'' \url{https://gvisor.dev/docs/}, accessed December 2026.
+\bibitem{tetragon} Cilium Authors, ``Tetragon: eBPF-Based Security Observability and Runtime Enforcement,'' \url{https://tetragon.io/docs/}, accessed December 2026.
+\bibitem{azure} Microsoft Azure, ``Azure for Students and Azure Service Pricing/Free-Account Documentation,'' \url{https://azure.microsoft.com/free/students}, accessed December 2026.
+\bibitem{checkov} Bridgecrew / Palo Alto Networks, ``Checkov: Static Analysis for Infrastructure as Code,'' \url{https://www.checkov.io/1.Welcome/What%20is%20Checkov.html}, accessed December 2026.
+\bibitem{caldera} MITRE, ``CALDERA: Adversary Emulation Platform,'' \url{https://caldera.mitre.org/}, accessed December 2026.
+\bibitem{course} R.~Farahani, ``Serverless Distributed Systems: Edge--Cloud Continuum,'' University of Klagenfurt course lectures L02, L04, L05, and L07, 2026.
+\end{thebibliography}
 
 \vspace{4pt}
-\noindent \textbf{AI Disclosure:} Generative AI was utilized as a research and editing assistant to cross-check 2026 framework licensing/resource constraints, align the architecture across course artifacts, and structure the updated LaTeX report. All final engineering decisions, experimental setups, and subsequent implementations are the original work of the authors.
+\noindent \textbf{AI Disclosure:} Generative AI was used as a research, technical-review, and editing assistant for architecture alternatives, requirement coverage, and LaTeX report preparation.
+The authors remain responsible for validating external claims, selecting the final design, implementing the software, and analysing all experimental results.
 
 \end{document}
