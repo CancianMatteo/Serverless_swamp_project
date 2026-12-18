@@ -6,6 +6,7 @@
 \usepackage{lmodern}
 \usepackage[english]{babel}
 
+\usepackage{float}
 \usepackage{amsmath, amssymb}
 \usepackage{booktabs}
 \usepackage{tabularx}
@@ -132,36 +133,66 @@ An Ubuntu 4~vCPU / 8~GB RAM VPS serves as the primary \textbf{Edge Node} (matchi
     cloud/.style={component, draw=primaryblue, fill=lightbg},
     flow/.style={-{Latex[length=2.2mm]}, thick, draw=primaryblue},
     controlflow/.style={-{Latex[length=2.2mm]}, thick, draw=accentteal, dashed},
-    zone/.style={draw=rulecolor, rounded corners=5pt, inner sep=8pt, line width=0.8pt}
+    lbl/.style={font=\tiny, fill=white, inner sep=1.5pt, rounded corners=1pt, align=center},
+    zone/.style={draw=rulecolor, rounded corners=5pt, inner sep=10pt, line width=0.8pt}
 ]
-\node[component] (client) at (0,3.0) {Authorised test client\\/external interaction\\SSH \textbar{} Redis \textbar{} HTTP};
-\node[component, text width=3.4cm] (proxy) at (4.0,3.0) {\textbf{Go wake-on-connect proxy}\\accept TCP; hold bytes/banner\\wake event + waiting metric};
-\node[serverless, text width=3.6cm] (decoy) at (9.1,3.0) {\textbf{Ephemeral decoys (0--9)}\\Cowrie SSH \textbar{} Redis \textbar{} HTTP\\gVisor + default-deny egress};
-\node[component, text width=3.4cm] (controller) at (4.0,0.7) {\textbf{Honey-Controller}\\\texttt{HoneyTrap} CRDs; readiness\\lifecycle and NetworkPolicies};
-\node[component, text width=3.6cm] (keda) at (9.1,0.7) {\textbf{KEDA 2.21 + Prometheus}\\waiting connections / queue lag\\scale $0 \leftrightarrow 1 \leftrightarrow 9$};
-\node[component, text width=3.4cm] (nats) at (4.0,-1.7) {\textbf{NATS JetStream}\\wake, lifecycle and alert events\\durable tar-pit work queue};
-\node[component, text width=3.6cm] (telemetry) at (9.1,-1.7) {\textbf{Fluent Bit + Tetragon}\\application/proxy log collection\\host-boundary security events};
-\node[cloud, text width=4.1cm] (azure) at (14.5,0.7) {\textbf{Azure for Students}\\Event Grid $\rightarrow$ Functions /\\Container Apps enrichment\\Cosmos DB: IOCs + vectors\\Log Analytics: filtered alerts\\ACR: versioned container images};
-\node[serverless, text width=3.4cm] (poison) at (4.0,-3.5) {\textbf{Poison Swamp workers (0--9)}\\stateless tar-pit / mitigation jobs};
+
+% Client esterno
+\node[component, text width=2.8cm] (client) at (-2.4, 4.2) {Authorised test client\\/external interaction\\SSH \textbar{} Redis \textbar{} HTTP};
+
+% Colonna sinistra (Edge)
+\node[component, text width=3.5cm] (proxy) at (3.8, 4.2) {\textbf{Go wake-on-connect proxy}\\accept TCP; hold bytes/banner\\wake event + waiting metric};
+\node[component, text width=3.5cm] (controller) at (3.8, 0.9) {\textbf{Honey-Controller}\\\texttt{HoneyTrap} CRDs; readiness\\lifecycle and NetworkPolicies};
+\node[component, text width=3.5cm] (nats) at (3.8, -2.4) {\textbf{NATS JetStream}\\wake, lifecycle and alert events\\durable tar-pit work queue};
+\node[serverless, text width=3.5cm] (poison) at (3.8, -5.0) {\textbf{Poison Swamp workers (0--9)}\\stateless tar-pit / mitigation jobs};
+
+% Colonna destra (Edge)
+\node[serverless, text width=3.7cm] (decoy) at (11.2, 4.2) {\textbf{Ephemeral decoys (0--9)}\\Cowrie SSH \textbar{} Redis \textbar{} HTTP\\gVisor + default-deny egress};
+\node[component, text width=3.7cm] (keda) at (11.2, 0.9) {\textbf{KEDA 2.21 + Prometheus}\\waiting connections / queue lag\\scale $0 \leftrightarrow 1 \leftrightarrow 9$};
+\node[component, text width=3.7cm] (telemetry) at (11.2, -2.4) {\textbf{Fluent Bit + Tetragon}\\application/proxy log collection\\host-boundary security events};
+
+% Cloud layer
+\node[cloud, text width=4.2cm] (azure) at (18.2, -0.75) {\textbf{Azure for Students}\\Event Grid $\rightarrow$ Functions /\\Container Apps enrichment\\Cosmos DB: IOCs + vectors\\Log Analytics: filtered alerts\\ACR: versioned container images};
+
+% Coordinate di appoggio per tenere i percorsi laterali dentro il box Edge VPS
+\coordinate (edgeL) at (0.85, 0);
+\coordinate (edgeR) at (14.2, 0);
+
 \begin{pgfonlayer}{background}
-    \node[zone, fit=(proxy)(decoy)(controller)(keda)(nats)(telemetry)(poison), label={[brandnavy, font=\small\bfseries]above:Edge VPS: Ubuntu 24.04 + k3s}] (edge) {};
+    \node[zone, fit=(proxy)(decoy)(controller)(keda)(nats)(telemetry)(poison)(edgeL)(edgeR), label={[brandnavy, font=\small\bfseries]above:Edge VPS: Ubuntu 24.04 + k3s}] (edge) {};
     \node[zone, fit=(azure), label={[primaryblue, font=\small\bfseries]above:Cloud layer}] (cloudzone) {};
 \end{pgfonlayer}
-\draw[flow] (client) -- node[above]{1 connect} (proxy);
-\draw[controlflow] (proxy) -- node[right, align=center]{2 wake\\/waiting} (controller);
-\draw[controlflow] (proxy) to[out=25,in=155] node[above]{2 metrics} (keda);
-\draw[controlflow] (keda) -- node[right]{3 scale} (decoy);
-\draw[controlflow] (controller) to[out=25,in=205] node[below]{4 desired state / ready} (decoy);
-\draw[flow] (proxy) -- node[above]{5 splice when ready} (decoy);
-\draw[flow] (proxy) -- node[left]{2 event} (nats);
-\draw[flow] (nats) -- node[left]{work} (poison);
-\draw[flow] (decoy) -- node[right]{6 logs} (telemetry);
-\draw[flow] (nats) -- node[below]{alerts} (telemetry);
-\draw[flow] (telemetry) -- node[above]{7 filtered events} (azure);
+
+% Flussi principali (client -> proxy -> decoy)
+\draw[flow] (client.east) -- node[lbl, above]{1 connect} (proxy.west);
+\draw[flow] (proxy.east) -- node[lbl, above]{5 splice when ready} (decoy.west);
+
+% Flussi verticali interni
+\draw[controlflow] (proxy.south) -- node[lbl]{2 wake / waiting} (controller.north);
+\draw[controlflow] (keda.north) -- node[lbl]{3 scale} (decoy.south);
+\draw[flow] (nats.south) -- node[lbl]{work} (poison.north);
+
+% Flussi diagonali nella corsia centrale (ben separati)
+\draw[controlflow] ([yshift=-0.25cm]proxy.east) -- node[lbl, pos=0.28]{2 metrics} ([yshift=0.25cm]keda.west);
+\draw[controlflow] ([yshift=0.25cm]controller.east) -- node[lbl, pos=0.72]{4 desired state / ready} ([yshift=-0.25cm]decoy.west);
+
+% Percorso laterale sinistro: proxy -> nats (evita Honey-Controller)
+\draw[flow, rounded corners=4pt] ([yshift=-0.3cm]proxy.west) -- (1.05, 3.9) -- node[lbl, pos=0.5]{2 event} (1.05, -2.4) -- (nats.west);
+
+% Percorso laterale destro: decoy -> telemetry (evita KEDA)
+\draw[flow, rounded corners=4pt] ([yshift=-0.3cm]decoy.east) -- (14.0, 3.9) -- node[lbl, pos=0.5]{6 logs} (14.0, -2.1) -- ([yshift=0.3cm]telemetry.east);
+
+% Flusso nats -> telemetry
+\draw[flow] (nats.east) -- node[lbl]{alerts} (telemetry.west);
+
+% Flusso verso Azure (Edge -> Cloud)
+\draw[flow, rounded corners=4pt] ([yshift=-0.2cm]telemetry.east) -- (15.1, -2.6) |- node[lbl, pos=0.62]{7 filtered events} (azure.west);
+
 \end{tikzpicture}}
 \caption{Serverless Swamp application architecture. Solid blue arrows carry interactions/events; dashed teal arrows carry scaling and lifecycle control. Only dashed components scale to zero.}
 \label{fig:architecture}
 \end{figure}
+
 
 \textbf{Architecture description (Figure~\ref{fig:architecture}).}
 \begin{enumerate}
@@ -263,7 +294,7 @@ An \$80 alert is a guardrail, not a spending cap.
 % ------------------------------------------------------------------
 \section*{\color{brandnavy} 4. Implementation Plan \& 12-Week Roadmap}
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering
 \small
 \begin{tabularx}{\textwidth}{>{\bfseries\color{brandnavy}}c >{\raggedright\arraybackslash}p{2.7cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{4.0cm}}
